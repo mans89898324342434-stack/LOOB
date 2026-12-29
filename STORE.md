@@ -17,6 +17,7 @@ Bans need `IP_HEADER` to name the header your host sets with the visitor's addre
 
 ## 3. Build the app
 The package name is `com.loobvr.app` and cannot change after release. `assetlinks.json` holds the signing key's fingerprint, which is meant to be public. The key and its password are not in this repository; keep them safe, because every update needs them.
+The app enters VR by itself when it opens. Store uploads need target API level 34 and a v2 signature.
 Build with Meta Quest Bubblewrap in immersive mode, using `https://YOUR-ADDRESS/manifest.webmanifest`. The APK is tied to that address.
 
 ## 4. Test on a headset
