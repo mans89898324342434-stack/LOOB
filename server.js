@@ -2,8 +2,8 @@
 import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomInt,createHash,timingSafeEqual} from 'node:crypto';import {WebSocketServer} from 'ws';
 const dir=path.dirname(fileURLToPath(import.meta.url)),PORT=process.env.PORT||8080,MAX=8;
 // Secrets come from the host's settings, never from this file.
-// MOD_KEY: 8 to 24 capital letters. MOD_NAME: the owner's name. IP_HEADER: the header your host always sets itself with the visitor's address, such as cf-connecting-ip. Without it, bans behind a proxy only kick.
-const KEY=/^[A-Z]{8,24}$/.test(process.env.MOD_KEY||'')?process.env.MOD_KEY:null,OWNER=String(process.env.MOD_NAME||'').replace(/[^A-Za-z0-9]/g,'').slice(0,16),IPH=String(process.env.IP_HEADER||'').toLowerCase();
+// MOD_KEY: 4 to 24 capital letters or numbers. Longer is much harder to guess. MOD_NAME: the owner's name. IP_HEADER: the header your host always sets itself with the visitor's address, such as cf-connecting-ip. Without it, bans behind a proxy only kick.
+const KEY=/^[A-Z0-9]{4,24}$/.test(process.env.MOD_KEY||'')?process.env.MOD_KEY:null,OWNER=String(process.env.MOD_NAME||'').replace(/[^A-Za-z0-9]/g,'').slice(0,16),IPH=String(process.env.IP_HEADER||'').toLowerCase();
 const hash=s=>createHash('sha256').update(s).digest(),flat=s=>s.toUpperCase().replace(/0/g,'O').replace(/[1L]/g,'I').replace(/5/g,'S'),bans=new Map(),tries=new Map(),reports=[];
 // CONTACT_EMAIL is shown on the privacy page.
 const MAIL=/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL||'')?process.env.CONTACT_EMAIL:null;
@@ -40,7 +40,7 @@ function modDo(p,m){const o=all.get(m.id);
  modDo(p,{a:'list'})}
 wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.headers['x-forwarded-for'],ip=IPH?(String(q.headers[IPH]||'').trim()||null):xf?null:q.socket.remoteAddress;if(ip&&(bans.get(ip)||0)>Date.now()){ws.send(JSON.stringify({t:'err',m:'You are banned for 24 hours'}));return ws.close(4001)}const p={ip,mod:false,hush:false,ws,id:nid++,name:'APE',fur:0,hat:null,pts:0,room:null,n:0,alive:true};all.set(p.id,p);ws.on('pong',()=>p.alive=true);ws.on('error',()=>{});
  ws.on('message',d=>{if(++p.n>90)return;let m;try{m=JSON.parse(d)}catch{return}if(!m||typeof m!='object')return;const r=p.room;
-  if(m.t=='modlogin'){const k=p.ip||'proxy',a=tries.get(k)||{n:0,at:Date.now()};if(Date.now()-a.at>6e5){a.n=0;a.at=Date.now()}if(!KEY)return send(p,{t:'modno',m:'Mod room is not set up'});if(a.n>=8)return send(p,{t:'modno',m:'Too many tries. Wait 10 minutes'});
+  if(m.t=='modlogin'){const k=p.ip||'proxy',a=tries.get(k)||{n:0,at:Date.now()};if(Date.now()-a.at>36e5){a.n=0;a.at=Date.now()}if(!KEY)return send(p,{t:'modno',m:'Mod room is not set up'});if(a.n>=5)return send(p,{t:'modno',m:'Too many tries. Wait 1 hour'});
    if(typeof m.k=='string'&&timingSafeEqual(hash(m.k),hash(KEY))){p.mod=true;if(OWNER)p.name=OWNER;send(p,{t:'modok',name:OWNER||null});if(r)cast(r,{t:'me',p:pub(p)},p)}else{a.n++;tries.set(k,a);send(p,{t:'modno',m:'Wrong code'})}}
   else if(m.t=='mod'){if(p.mod)modDo(p,m)}
   else if(m.t=='join'){look(p,m);join(p,m.code?String(m.code).toUpperCase().slice(0,4):null)}
@@ -56,6 +56,6 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({at:Date.now(),about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift()}}});
  ws.on('close',()=>{leave(p);all.delete(p.id)})});
 setInterval(()=>{for(const p of all.values())p.n=0},1000);
-setInterval(()=>{const t=Date.now();while(reports.length&&t-reports[0].at>2592e6)reports.shift();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e5)tries.delete(k)},6e4);
+setInterval(()=>{const t=Date.now();while(reports.length&&t-reports[0].at>2592e6)reports.shift();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>36e5)tries.delete(k)},6e4);
 setInterval(()=>{for(const p of all.values()){if(!p.alive){p.ws.terminate();continue}p.alive=false;p.ws.ping();send(p,{t:'online',n:all.size})}},5000);
 server.listen(PORT,()=>console.log('Ape Mayhem on port '+PORT));

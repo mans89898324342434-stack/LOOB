@@ -4,7 +4,7 @@
 Any host that runs Node 18+ (or the Dockerfile) and gives an https address works. `render.yaml` sets it up on Render:
 sign in with GitHub, choose New > Blueprint, pick this repository, and fill in three values:
 
-- `MOD_KEY`: your secret mod code, 8 to 24 capital letters, no numbers or spaces. Never put it in this repository.
+- `MOD_KEY`: your secret mod code, 4 to 24 capital letters or numbers. Longer is much harder to guess. Never put it in this repository.
 - `MOD_NAME`: the owner's name in the game.
 - `CONTACT_EMAIL`: a public email for the game, shown on the privacy page at `/privacy`.
 
