@@ -14,6 +14,7 @@ Run one copy only, because rooms live in that copy's memory. Free hosting may sl
 ## 2. Mod room
 In the lobby, open the computer, pick MOD, and enter the code. The gold door by the shop opens.
 Inside: player list, go to room, mute, kick, 24 hour ban, reports, announcements and round controls.
+The ban hammer is on the CONTROLS panel, or press B on a keyboard: hold the trigger and swing. UNDO LAST BAN lets the last person back in.
 Bans need `IP_HEADER` to name the header your host sets with the visitor's address. Check a ban on the live site before relying on it. Restarting the server clears bans and the report list.
 
 ## 3. Build the app
