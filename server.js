@@ -1,0 +1,58 @@
+// Ape Mayhem server: serves the game, keeps rooms, relays players. Run: npm start
+import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomInt,createHash,timingSafeEqual} from 'node:crypto';import {WebSocketServer} from 'ws';
+const dir=path.dirname(fileURLToPath(import.meta.url)),PORT=process.env.PORT||8080,MAX=8;
+// Secrets come from the host's settings, never from this file.
+// MOD_KEY: 8 to 24 capital letters. MOD_NAME: the owner's name. IP_HEADER: the header your host always sets itself with the visitor's address, such as cf-connecting-ip. Without it, bans behind a proxy only kick.
+const KEY=/^[A-Z]{8,24}$/.test(process.env.MOD_KEY||'')?process.env.MOD_KEY:null,OWNER=String(process.env.MOD_NAME||'').replace(/[^A-Za-z0-9]/g,'').slice(0,16),IPH=String(process.env.IP_HEADER||'').toLowerCase();
+const hash=s=>createHash('sha256').update(s).digest(),flat=s=>s.toUpperCase().replace(/0/g,'O').replace(/[1L]/g,'I').replace(/5/g,'S'),bans=new Map(),tries=new Map(),reports=[];
+const SAY=['Be nice to each other','Server restarts soon','Event starting now'];
+const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
+const PUBLIC={'/':'index.html','/index.html':'index.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
+const server=http.createServer((q,r)=>{let u;try{u=decodeURIComponent(new URL(q.url,'http://x').pathname)}catch{r.writeHead(400);return r.end()}
+ if(u=='/status'){r.writeHead(200,{'content-type':'application/json'});return r.end(JSON.stringify({online:all.size,rooms:rooms.size}))}
+ let f=PUBLIC[u];const lib=u.match(/^\/lib\/(three|cannon-es)\/((?:[\w-]+\/)*[\w.-]+\.js)$/);if(lib&&!u.includes('..'))f='node_modules/'+lib[1]+'/'+lib[2];
+ if(!f)return r.writeHead(404),r.end();
+ fs.readFile(path.join(dir,f),(e,b)=>{if(e){r.writeHead(404);return r.end()}
+  if(f=='index.html')b=b.toString().replaceAll('https://cdn.jsdelivr.net/npm/three@0.170.0/','/lib/three/').replaceAll('https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/','/lib/cannon-es/');
+  r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream','cache-control':lib?'max-age=86400':'no-cache'});r.end(b)})});
+const all=new Map(),rooms=new Map();let nid=1;
+const send=(p,m)=>{if(p.ws.readyState==1&&p.ws.bufferedAmount<1e6)p.ws.send(JSON.stringify(m))},cast=(r,m,no)=>{for(const p of r.players.values())if(p!==no)send(p,m)};
+const code=()=>{let c;do c=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[randomInt(24)]).join('');while(rooms.has(c));return c};
+const pub=p=>({id:p.id,name:p.name,fur:p.fur,hat:p.hat,pts:p.pts,own:p.mod?1:0,hush:p.hush?1:0});
+const look=(p,m)=>{p.name=p.mod&&OWNER?OWNER:String(m.name||'APE').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10)||'APE';if(!p.mod&&OWNER&&(flat(OWNER).startsWith(flat(p.name))&&p.name.length>4||flat(p.name).startsWith(flat(OWNER))))p.name='APE'+p.id;p.fur=Math.max(0,Math.min(20,m.fur|0));p.hat=typeof m.hat=='string'?m.hat.replace(/\W/g,'').slice(0,12):null};
+function leave(p){const r=p.room;if(!r)return;p.room=null;r.players.delete(p.id);if(!r.players.size){clearTimeout(r.timer);rooms.delete(r.code);return}if(r.host==p.id)r.host=r.players.keys().next().value;cast(r,{t:'left',id:p.id,host:r.host});if(r.monster==p.id)cast(r,{t:'ev',id:0,e:{k:'end',win:1,msg:'The monster left'}})}
+function join(p,c){let r;if(c){r=rooms.get(c);if(!r)return send(p,{t:'err',m:'No room with that code'});if(r.players.size>=MAX)return send(p,{t:'err',m:'That room is full'})}
+ else r=[...rooms.values()].filter(x=>!x.priv&&x!==p.room&&x.players.size<MAX).sort((a,b)=>b.players.size-a.players.size)[0];
+ if(r&&r===p.room)return;leave(p);if(!r){r={code:code(),players:new Map(),host:p.id,votes:new Map(),priv:false};rooms.set(r.code,r)}
+ cast(r,{t:'joined',p:pub(p)});r.players.set(p.id,p);p.room=r;send(p,{t:'room',code:r.code,id:p.id,host:r.host,players:[...r.players.values()].map(pub),online:all.size})}
+function begin(r,mode,map){const ids=[...r.players.keys()];r.monster=mode=='versus'&&ids.length>1?ids[randomInt(ids.length)]:0;r.votes.clear();clearTimeout(r.timer);r.timer=null;cast(r,{t:'start',mode,map,monster:r.monster,seed:randomInt(1e9),ids})}
+const wss=new WebSocketServer({server,path:'/ws',maxPayload:32768});
+function modDo(p,m){const o=all.get(m.id);
+ if(m.a=='list')return send(p,{t:'mods',online:all.size,players:[...all.values()].filter(x=>x!==p&&x.room).slice(0,40).map(x=>({id:x.id,name:x.name,room:x.room.code,hush:!!x.hush})),reports:reports.slice(-10).reverse()});
+ if(m.a=='say'&&SAY[m.id])for(const x of all.values())send(x,{t:'say',m:SAY[m.id]});
+ if(m.a=='stop'&&p.room){p.room.monster=0;const e={t:'ev',id:0,e:{k:'end',win:0,msg:'A moderator stopped the round'}};cast(p.room,e)}
+ if(!o||o.mod)return;
+ if(m.a=='hush'){o.hush=!!m.on;send(o,{t:'hush',on:o.hush});if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
+ if(m.a=='kick'||m.a=='ban'){if(m.a=='ban'&&o.ip)bans.set(o.ip,Date.now()+864e5);send(o,{t:'err',m:m.a=='ban'?'You are banned for 24 hours':'A moderator removed you'});leave(o);o.ws.close(4001)}
+ modDo(p,{a:'list'})}
+wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.headers['x-forwarded-for'],ip=IPH?(String(q.headers[IPH]||'').trim()||null):xf?null:q.socket.remoteAddress;if(ip&&(bans.get(ip)||0)>Date.now()){ws.send(JSON.stringify({t:'err',m:'You are banned for 24 hours'}));return ws.close(4001)}const p={ip,mod:false,hush:false,ws,id:nid++,name:'APE',fur:0,hat:null,pts:0,room:null,n:0,alive:true};all.set(p.id,p);ws.on('pong',()=>p.alive=true);ws.on('error',()=>{});
+ ws.on('message',d=>{if(++p.n>90)return;let m;try{m=JSON.parse(d)}catch{return}if(!m||typeof m!='object')return;const r=p.room;
+  if(m.t=='modlogin'){const k=p.ip||'proxy',a=tries.get(k)||{n:0,at:Date.now()};if(Date.now()-a.at>6e5){a.n=0;a.at=Date.now()}if(!KEY)return send(p,{t:'modno',m:'Mod room is not set up'});if(a.n>=8)return send(p,{t:'modno',m:'Too many tries. Wait 10 minutes'});
+   if(typeof m.k=='string'&&timingSafeEqual(hash(m.k),hash(KEY))){p.mod=true;if(OWNER)p.name=OWNER;send(p,{t:'modok',name:OWNER||null});if(r)cast(r,{t:'me',p:pub(p)},p)}else{a.n++;tries.set(k,a);send(p,{t:'modno',m:'Wrong code'})}}
+  else if(m.t=='mod'){if(p.mod)modDo(p,m)}
+  else if(m.t=='join'){look(p,m);join(p,m.code?String(m.code).toUpperCase().slice(0,4):null)}
+  else if(m.t=='new'){look(p,m);leave(p);const n={code:code(),players:new Map([[p.id,p]]),host:p.id,votes:new Map(),priv:true};rooms.set(n.code,n);p.room=n;send(p,{t:'room',code:n.code,id:p.id,host:p.id,players:[pub(p)],online:all.size})}
+  else if(!r)return;
+  else if(m.t=='me'){look(p,m);cast(r,{t:'me',p:pub(p)},p)}
+  else if(m.t=='p'){if(Array.isArray(m.d)&&m.d.length==14&&m.d.every(Number.isFinite))cast(r,{t:'p',id:p.id,d:m.d},p)}
+  else if(m.t=='ev'){const e=m.e;if(!e||typeof e!='object'||!['m','loot','end','dead'].includes(e.k))return;if((e.k=='m'||e.k=='end')&&r.host!=p.id)return;if(e.k=='end')r.monster=0;cast(r,{t:'ev',id:p.id,e},p)}
+  else if(m.t=='pts'){p.pts=Math.max(0,Math.min(1e6,m.n|0));cast(r,{t:'me',p:pub(p)},p)}
+  else if(m.t=='start'){if(['run','survive'].includes(m.mode))begin(r,m.mode)}
+  else if(m.t=='vote'){if(!['base','flood'].includes(m.map))return;r.votes.set(p.id,m.map);const cnt={};for(const v of r.votes.values())cnt[v]=(cnt[v]||0)+1;const go=()=>{const s=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);r.timer=null;const c2={};for(const v of r.votes.values())c2[v]=(c2[v]||0)+1;const w=Object.entries(c2).sort((a,b)=>b[1]-a[1])[0];if(w)begin(r,'versus',w[0])};if(r.votes.size>=r.players.size)go();else{r.ends=r.timer?r.ends:Date.now()+15000;if(!r.timer)r.timer=setTimeout(go,15000);cast(r,{t:'votes',cnt,s:Math.ceil((r.ends-Date.now())/1000)})}}
+  else if(m.t=='sig'){const o=r.players.get(m.to);if(o)send(o,{t:'sig',id:p.id,d:m.d})}
+  else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift();fs.appendFile(path.join(dir,'reports.log'),JSON.stringify({at:new Date().toISOString(),room:r.code,by:[p.id,p.name],about:[o.id,o.name]})+'\n',()=>{})}}});
+ ws.on('close',()=>{leave(p);all.delete(p.id)})});
+setInterval(()=>{for(const p of all.values())p.n=0},1000);
+setInterval(()=>{const t=Date.now();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e5)tries.delete(k)},6e4);
+setInterval(()=>{for(const p of all.values()){if(!p.alive){p.ws.terminate();continue}p.alive=false;p.ws.ping();send(p,{t:'online',n:all.size})}},5000);
+server.listen(PORT,()=>console.log('Ape Mayhem on port '+PORT));

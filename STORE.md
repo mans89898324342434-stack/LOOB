@@ -1,0 +1,39 @@
+# Getting LOOB online and onto the Meta Horizon Store
+
+## 1. Put the game online
+Any host that runs Node 18+ (or the Dockerfile) and gives an https address works. `render.yaml` sets it up on Render:
+sign in with GitHub, choose New > Blueprint, pick this repository, and fill in two values:
+
+- `MOD_KEY`: your secret mod code, 8 to 24 capital letters, no numbers or spaces. Never put it in this repository.
+- `MOD_NAME`: the owner's name in the game.
+
+Run one copy only, because rooms live in that copy's memory. Free hosting may sleep when nobody is playing, so the first visit can be slow.
+`https://YOUR-ADDRESS/status` shows how many players are connected right now.
+
+## 2. Mod room
+In the lobby, open the computer, pick MOD, and enter the code. The gold door by the shop opens.
+Inside: player list, go to room, mute, kick, 24 hour ban, reports, announcements and round controls.
+Bans need `IP_HEADER` to name the header your host sets with the visitor's address. Check a ban on the live site before relying on it. Restarting the server clears bans and the report list.
+
+## 3. Build the app
+The package name is `com.loobvr.app` and cannot change after release. `assetlinks.json` holds the signing key's fingerprint, which is meant to be public. The key and its password are not in this repository; keep them safe, because every update needs them.
+Build with Meta Quest Bubblewrap in immersive mode, using `https://YOUR-ADDRESS/manifest.webmanifest`. The APK is tied to that address.
+
+## 4. Test on a headset
+Turn on developer mode, then:
+
+    adb install LOOB.apk
+
+Check frame rate, comfort, menus, voice, and a full round with a second headset.
+
+## 5. Submit
+App Lab was folded into the main store. Someone 18 or older creates the developer account and app at https://developers.meta.com/horizon/.
+Upload to the ALPHA channel first, then fill in the store page, content rating, Data Use Checkup and privacy policy.
+
+## Before review
+- Gore: answer the rating questions honestly. Expect a mature rating.
+- Voice and names need a privacy policy, and someone has to handle reports.
+- Player names have no bad-word filter yet.
+- Voice connects players directly. Some networks block that; a TURN server in `iceServers` in index.html fixes it.
+- Do not use Gilla VR or Gorilla Tag names, logos or art in the listing.
+- Coins and quests are saved in the player's browser, so they can be edited.

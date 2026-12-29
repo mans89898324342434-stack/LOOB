@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: loob
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /status
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: IP_HEADER
+        value: cf-connecting-ip
+      - key: MOD_KEY
+        sync: false
+      - key: MOD_NAME
+        sync: false
