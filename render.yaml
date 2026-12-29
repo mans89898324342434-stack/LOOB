@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: loob
+    name: loob2
     runtime: node
     plan: free
     buildCommand: npm ci --omit=dev
