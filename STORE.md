@@ -2,10 +2,11 @@
 
 ## 1. Put the game online
 Any host that runs Node 18+ (or the Dockerfile) and gives an https address works. `render.yaml` sets it up on Render:
-sign in with GitHub, choose New > Blueprint, pick this repository, and fill in two values:
+sign in with GitHub, choose New > Blueprint, pick this repository, and fill in three values:
 
 - `MOD_KEY`: your secret mod code, 8 to 24 capital letters, no numbers or spaces. Never put it in this repository.
 - `MOD_NAME`: the owner's name in the game.
+- `CONTACT_EMAIL`: a public email for the game, shown on the privacy page at `/privacy`.
 
 Run one copy only, because rooms live in that copy's memory. Free hosting may sleep when nobody is playing, so the first visit can be slow.
 `https://YOUR-ADDRESS/status` shows how many players are connected right now.
@@ -33,7 +34,7 @@ Upload to the ALPHA channel first, then fill in the store page, content rating, 
 
 ## Before review
 - Gore: answer the rating questions honestly. Expect a mature rating.
-- Voice and names need a privacy policy, and someone has to handle reports.
+- The privacy policy is `privacy.html`. Update it whenever the game uses new data. Someone has to handle reports and deletion requests.
 - Player names have no bad-word filter yet.
 - Voice connects players directly. Some networks block that; a TURN server in `iceServers` in index.html fixes it.
 - Do not use Gilla VR or Gorilla Tag names, logos or art in the listing.

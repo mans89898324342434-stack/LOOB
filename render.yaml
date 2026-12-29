@@ -15,3 +15,5 @@ services:
         sync: false
       - key: MOD_NAME
         sync: false
+      - key: CONTACT_EMAIL
+        sync: false

@@ -5,15 +5,18 @@ const dir=path.dirname(fileURLToPath(import.meta.url)),PORT=process.env.PORT||80
 // MOD_KEY: 8 to 24 capital letters. MOD_NAME: the owner's name. IP_HEADER: the header your host always sets itself with the visitor's address, such as cf-connecting-ip. Without it, bans behind a proxy only kick.
 const KEY=/^[A-Z]{8,24}$/.test(process.env.MOD_KEY||'')?process.env.MOD_KEY:null,OWNER=String(process.env.MOD_NAME||'').replace(/[^A-Za-z0-9]/g,'').slice(0,16),IPH=String(process.env.IP_HEADER||'').toLowerCase();
 const hash=s=>createHash('sha256').update(s).digest(),flat=s=>s.toUpperCase().replace(/0/g,'O').replace(/[1L]/g,'I').replace(/5/g,'S'),bans=new Map(),tries=new Map(),reports=[];
+// CONTACT_EMAIL is shown on the privacy page.
+const MAIL=/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL||'')?process.env.CONTACT_EMAIL:null;
 const SAY=['Be nice to each other','Server restarts soon','Event starting now'];
 const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
-const PUBLIC={'/':'index.html','/index.html':'index.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
+const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
 const server=http.createServer((q,r)=>{let u;try{u=decodeURIComponent(new URL(q.url,'http://x').pathname)}catch{r.writeHead(400);return r.end()}
  if(u=='/status'){r.writeHead(200,{'content-type':'application/json'});return r.end(JSON.stringify({online:all.size,rooms:rooms.size}))}
  let f=PUBLIC[u];const lib=u.match(/^\/lib\/(three|cannon-es)\/((?:[\w-]+\/)*[\w.-]+\.js)$/);if(lib&&!u.includes('..'))f='node_modules/'+lib[1]+'/'+lib[2];
  if(!f)return r.writeHead(404),r.end();
  fs.readFile(path.join(dir,f),(e,b)=>{if(e){r.writeHead(404);return r.end()}
   if(f=='index.html')b=b.toString().replaceAll('https://cdn.jsdelivr.net/npm/three@0.170.0/','/lib/three/').replaceAll('https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/','/lib/cannon-es/');
+  if(f=='privacy.html')b=b.toString().replace('<!--CONTACT-->',MAIL?`Email <a href="mailto:${MAIL}">${MAIL}</a>`:'Contact details are being set up.');
   r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream','cache-control':lib?'max-age=86400':'no-cache'});r.end(b)})});
 const all=new Map(),rooms=new Map();let nid=1;
 const send=(p,m)=>{if(p.ws.readyState==1&&p.ws.bufferedAmount<1e6)p.ws.send(JSON.stringify(m))},cast=(r,m,no)=>{for(const p of r.players.values())if(p!==no)send(p,m)};
@@ -50,9 +53,9 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='start'){if(['run','survive'].includes(m.mode))begin(r,m.mode)}
   else if(m.t=='vote'){if(!['base','flood'].includes(m.map))return;r.votes.set(p.id,m.map);const cnt={};for(const v of r.votes.values())cnt[v]=(cnt[v]||0)+1;const go=()=>{const s=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);r.timer=null;const c2={};for(const v of r.votes.values())c2[v]=(c2[v]||0)+1;const w=Object.entries(c2).sort((a,b)=>b[1]-a[1])[0];if(w)begin(r,'versus',w[0])};if(r.votes.size>=r.players.size)go();else{r.ends=r.timer?r.ends:Date.now()+15000;if(!r.timer)r.timer=setTimeout(go,15000);cast(r,{t:'votes',cnt,s:Math.ceil((r.ends-Date.now())/1000)})}}
   else if(m.t=='sig'){const o=r.players.get(m.to);if(o)send(o,{t:'sig',id:p.id,d:m.d})}
-  else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift();fs.appendFile(path.join(dir,'reports.log'),JSON.stringify({at:new Date().toISOString(),room:r.code,by:[p.id,p.name],about:[o.id,o.name]})+'\n',()=>{})}}});
+  else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({at:Date.now(),about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift()}}});
  ws.on('close',()=>{leave(p);all.delete(p.id)})});
 setInterval(()=>{for(const p of all.values())p.n=0},1000);
-setInterval(()=>{const t=Date.now();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e5)tries.delete(k)},6e4);
+setInterval(()=>{const t=Date.now();while(reports.length&&t-reports[0].at>2592e6)reports.shift();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e5)tries.delete(k)},6e4);
 setInterval(()=>{for(const p of all.values()){if(!p.alive){p.ws.terminate();continue}p.alive=false;p.ws.ping();send(p,{t:'online',n:all.size})}},5000);
 server.listen(PORT,()=>console.log('Ape Mayhem on port '+PORT));
