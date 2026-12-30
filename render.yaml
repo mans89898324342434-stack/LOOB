@@ -11,6 +11,10 @@ services:
         value: 22
       - key: IP_HEADER
         value: cf-connecting-ip
+      - key: OWNER_KEY
+        sync: false
+      - key: CO_KEY
+        sync: false
       - key: MOD_KEY
         sync: false
       - key: ADMIN_KEY
