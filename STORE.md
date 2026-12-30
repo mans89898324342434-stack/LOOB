@@ -2,9 +2,10 @@
 
 ## 1. Put the game online
 Any host that runs Node 18+ (or the Dockerfile) and gives an https address works. `render.yaml` sets it up on Render:
-sign in with GitHub, choose New > Blueprint, pick this repository, and fill in three values:
+sign in with GitHub, choose New > Blueprint, pick this repository, and fill in these values:
 
 - `MOD_KEY`: your secret mod code, 4 to 24 capital letters or numbers. Longer is much harder to guess. Never put it in this repository.
+- `ADMIN_KEY`: optional, a second secret code for people you trust. It goes in the same code box and gives an [ADMIN] tag, the Admin menu tab and the mod tools. Admins cannot act on the owner, lock rooms, give coins or pick mods. Never put it in this repository.
 - `MOD_NAME`: the owner's name in the game.
 - `CONTACT_EMAIL`: a public email for the game, shown on the privacy page at `/privacy`.
 
