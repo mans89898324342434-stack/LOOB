@@ -61,6 +61,7 @@ function ownDo(p,m){const r=p.room;if(!r)return;const u=r.rule||(r.rule={g:0,s:-
  if(m.a=='lock'){u.l=u.l?0:1;r.lock=!!u.l;say()}
  if(m.a=='freeze'){u.f=u.f?0:1;clearTimeout(r.fz);if(u.f)r.fz=setTimeout(()=>{u.f=0;say()},60000);say()}
  if(m.a=='bring'&&p.pos)cast(r,{t:'bring',p:p.pos.slice(0,3),m:p.pos[13]},p);
+ if(m.a=='give'&&p.mod==2){const o=r.players.get(m.id);if(!o||o===p)return send(p,{t:'say',m:'They are not in your room'});const t=Date.now();if(t-(p.gv||0)<900)return;p.gv=t;send(o,{t:'gift',n:1000,me:1});return send(p,{t:'say',m:'You gave '+o.name+' 1000 coins'})}
  if(m.a=='gift'){const t=Date.now();if(t-(r.gift||0)<60000)return send(p,{t:'say',m:'Wait a minute between gifts'});r.gift=t;cast(r,{t:'gift',n:50})}}
 function modDo(p,m){const o=all.get(m.id);
  if(m.a=='list')return send(p,{t:'mods',online:all.size,players:[...all.values()].filter(x=>x!==p&&x.room).slice(0,40).map(x=>({id:x.id,name:x.name,room:x.room.code,hush:!!x.hush,mod:x.mod|0})),reports:reports.slice(-10).reverse()});
