@@ -58,6 +58,16 @@ function endPvp(r,msg){const L=[...r.pvp.s].filter(([i])=>r.players.has(i)),top=
 function stepPvp(r){const g=r.pvp,t=Date.now(),L=[...r.players.values()].filter(inPvp);if(!L.length){if(t>g.grace+5000)r.pvp=null;return}for(const p of L){const a=pst(r,p.id);if(a.dn&&a.dn<=t){a.dn=0;a.hp=100;a.im=t+2500}else if(!a.dn&&t-a.lh>5000)a.hp=Math.min(100,a.hp+6)}if(t>g.end)return endPvp(r);if(t-g.sent>950){g.sent=t;cast(r,pvState(r))}}
 function pvGrab(r,p,o,e){const g=r.pvp,t=Date.now();if(t<g.grace||!inPvp(p)||!inPvp(o))return false;const A=pst(r,p.id),B=pst(r,o.id);if(A.dn||B.dn)return false;if(e.k=='grab'){if(!e.on){A.gr=null;return true}if(B.im>t)return false;A.im=0;A.gr={id:o.id,t};return true}if(!A.gr||A.gr.id!=o.id)return false;if(e.k=='pull')return true;if(t-A.gr.t<450)return false;A.gr.t=t;const n=e.n===2?2:e.n===1?1:0;setImmediate(()=>{if(r.pvp===g){A.bud=Math.max(A.bud,100);doPvp(r,p,{id:o.id,d:n==2?100:30,x:n==2})}});return true}
 function doPvp(r,p,m){const g=r.pvp,t=Date.now(),o=r.players.get(m.id);if(!g||t<g.grace||!o||!inPvp(p)||!inPvp(o)||!Number.isFinite(m.d))return;const A=pst(r,p.id),B=pst(r,o.id);if(A.dn||B.dn||B.im>t)return;A.bud=Math.min(260,A.bud+(t-A.bt)*.4);A.bt=t;const d=Math.min(100,m.d,A.bud);if(d<1||Math.hypot(p.pos[0]-o.pos[0],p.pos[1]-o.pos[1],p.pos[2]-o.pos[2])>150)return;A.bud-=d;if(o!==p)A.im=0;B.hp-=d;B.lh=t;const k=B.hp<=0?1:0;if(k){B.hp=0;B.d++;B.dn=t+3600;if(o!==p)A.k++}cast(r,{t:'pvh',by:p.id,who:o.id,hp:Math.round(B.hp),d:Math.round(d),x:m.x?1:0,k,n:A.k});if(k&&A.k>=PVK)endPvp(r)}
+// things the owner has built. world.json, if there is one, is what a fresh server starts with
+const WORLDS=['lobby','mall','forest','city','base','school','mine'],built=new Map(),MAXB=500;
+function piece(o){if(!o||typeof o!='object'||!/^[a-z0-9]{4,16}$/.test(o.i)||!WORLDS.includes(o.w)||!/^[a-z]{2,10}$/.test(o.k))return null;const num=(a,n,lo,hi)=>Array.isArray(a)&&a.length==n&&a.every(Number.isFinite)?a.map(x=>Math.round(Math.max(lo,Math.min(hi,x))*1000)/1000):null,p=num(o.p,3,-900,900),r=num(o.r,2,-7,7),z=num(o.s,3,.05,60);if(!p||!r||!z)return null;const d={i:o.i,w:o.w,k:o.k,p,r,s:z,c:Math.max(0,Math.min(31,o.c|0))};if(typeof o.t=='string'&&o.t)d.t=o.t.replace(/[\u0000-\u001f<>]/g,'').slice(0,40);return d}
+try{for(const o of JSON.parse(fs.readFileSync(path.join(dir,'world.json'),'utf8')).slice(0,MAXB)){const d=piece(o);if(d)built.set(d.i,d)}}catch{}
+const tellAll=(m,no)=>{for(const x of all.values())if(x!==no)send(x,m)};
+function buildDo(p,m){if(p.mod!=2)return;if(m.a=='put'){const d=piece(m.p);if(!d)return;if(!built.has(d.i)&&built.size>=MAXB)return send(p,{t:'say',m:'That is the most you can build: '+MAXB+' pieces'});if(!m.v)built.set(d.i,d);tellAll({t:'bd',a:'put',p:d,v:m.v?1:0},p)}
+ else if(m.a=='del'){if(built.delete(m.i))tellAll({t:'bd',a:'del',i:m.i},p)}
+ else if(m.a=='clear'){for(const[k,d]of built)if(d.w==m.w)built.delete(k);tellAll({t:'bd',a:'clear',w:m.w},p)}
+ else if(m.a=='many'&&Array.isArray(m.l)){const l=m.l.slice(0,120).map(piece).filter(Boolean);for(const d of l)if(built.has(d.i)||built.size<MAXB)built.set(d.i,d);tellAll({t:'bd',a:'many',l},p)}
+ else if(m.a=='man'){const o=p.room?.players.get(m.id);if(o&&Array.isArray(m.p)&&m.p.length==3&&m.p.every(Number.isFinite))send(o,{t:'bd',a:'man',p:m.p,m:p.pos?.[13]})}}
 const wss=new WebSocketServer({server,path:'/ws',maxPayload:32768});
 // the owner's menu. Only whoever used the code gets here
 function ownDo(p,m){const r=p.room;if(!r)return;const u=r.rule||(r.rule={g:0,s:-1,f:0,l:0}),say=()=>cast(r,{t:'rule',...u});
@@ -89,7 +99,8 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='want'){p.want=m.on?1:0}
   else if(m.t=='own'){if(p.mod==2||p.adm&&['grav','sky','freeze','bring'].includes(m.a))ownDo(p,m)}
   else if(m.t=='mod'){if(p.mod)modDo(p,m)}
-  else if(m.t=='hi'){if(typeof m.d=='string'&&/^[a-z0-9]{16,40}$/.test(m.d)&&!p.dev)p.dev=m.d}
+  else if(m.t=='bd'){buildDo(p,m)}
+  else if(m.t=='hi'){send(p,{t:'bds',l:[...built.values()]});if(typeof m.d=='string'&&/^[a-z0-9]{16,40}$/.test(m.d)&&!p.dev)p.dev=m.d}
   else if(m.t=='join'){if(banned(p))return;look(p,m);join(p,m.code?String(m.code).toUpperCase().slice(0,4):null)}
   else if(m.t=='new'){if(banned(p))return;look(p,m);leave(p);const n={code:code(),players:new Map([[p.id,p]]),host:p.id,votes:new Map(),priv:true};rooms.set(n.code,n);p.room=n;send(p,{t:'room',code:n.code,id:p.id,host:p.id,players:[pub(p)],online:all.size})}
   else if(!r)return;
