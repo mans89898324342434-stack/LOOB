@@ -11,7 +11,20 @@ const MAIL=/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL||'')?pr
 const SAY=['Be nice to each other','Server restarts soon','Event starting now'];
 const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg'};
 const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/music-lob.mp3':'music-lob.mp3','/music-mall.mp3':'music-mall.mp3','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
-const server=http.createServer((q,r)=>{let u;try{u=decodeURIComponent(new URL(q.url,'http://x').pathname)}catch{r.writeHead(400);return r.end()}
+// the lobby TV: one video at a time, for everybody. It is only kept in memory. Mods and up can put one on, and the owner can let everyone.
+// Sending needs a ticket that works once, which the game asks for over its socket
+const TVMAX=40*1048576,TVT=36e5;let tv=null,tvAll=0,tvBusy=0;const tvTk=new Map();
+const tvPub=()=>({t:'tv',v:tv?{id:tv.id,name:tv.name,len:tv.len,by:tv.by}:null,all:tvAll}),tvSay=()=>{for(const x of all.values())send(x,tvPub())},tvStop=()=>{if(tv){tv=null;tvSay()}},tvMay=p=>p.mod||tvAll&&!p.hush;
+function tvDo(p,m){if(m.a=='stop'){if(tv&&(p.mod||tv.by==p.id))tvStop();return}if(m.a=='all'){if(p.mod==2){tvAll=tvAll?0:1;tvSay()}return}if(m.a!='ask')return;const no=w=>send(p,{t:'say',m:w}),t=Date.now();
+ if(!p.room||!tvMay(p))return no('Only mods and owners can use the TV');if(!(m.n>0)||m.n>TVMAX)return no('That video is too big for the TV. Record a shorter one');if(tv&&tv.by!=p.id&&!p.mod&&t-tv.at<Math.max(6e4,tv.len*2e3))return no('Something is on already. Wait a bit');if(t-(p.tvt||0)<8000)return no('Wait a few seconds');
+ p.tvt=t;for(const[k,o]of tvTk)if(o.till<t)tvTk.delete(k);const k=randomBytes(16).toString('hex');tvTk.set(k,{p,till:t+3e4,len:Math.max(1,Math.min(3600,m.len|0))});send(p,{t:'tvk',k})}
+function tvPut(q,r,k){const end=(c,m)=>{r.writeHead(c,{'content-type':'text/plain','connection':'close'});r.end(m)},o=tvTk.get(k);tvTk.delete(k);const n=+q.headers['content-length'];if(!o||o.till<Date.now()||!all.has(o.p.id)||!tvMay(o.p)){end(403,'no');return q.resume()}if(!(n>0)||n>TVMAX){end(413,'too big');return q.resume()}if(tvBusy){end(429,'busy');return q.resume()}
+ tvBusy=1;const L=[];let z=0,done=0;const free=()=>{if(!done){done=1;tvBusy=0;clearTimeout(to)}},to=setTimeout(()=>{free();q.destroy()},18e4);q.on('close',free);q.on('error',free);
+ q.on('data',b=>{if(done)return;z+=b.length;if(z>n){free();q.destroy();return}L.push(b)});q.on('end',()=>{if(done)return;free();const b=Buffer.concat(L),webm=b.length>99&&b.readUInt32BE(0)==0x1a45dfa3,mp4=b.length>99&&b.toString('latin1',4,8)=='ftyp';if(z!=n||!webm&&!mp4)return end(415,'not a video');if(!all.has(o.p.id)||!tvMay(o.p))return end(403,'no');
+  tv={id:randomBytes(9).toString('hex'),by:o.p.id,name:o.p.name,len:o.len,at:Date.now(),type:webm?'video/webm':'video/mp4',buf:b};end(200,'ok');tvSay()})}
+const server=http.createServer((q,r)=>{let u,U;try{U=new URL(q.url,'http://x');u=decodeURIComponent(U.pathname)}catch{r.writeHead(400);return r.end()}
+ if(u=='/tv'&&q.method=='POST')return tvPut(q,r,U.searchParams.get('k')||'');
+ if(u.startsWith('/tv/')){if(!tv||u!='/tv/'+tv.id){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':tv.type,'content-length':tv.buf.length,'cache-control':'no-store','x-content-type-options':'nosniff','content-disposition':'inline'});return r.end(tv.buf)}
  if(u=='/status'){r.writeHead(200,{'content-type':'application/json'});return r.end(JSON.stringify({online:all.size,rooms:rooms.size}))}
  let f=PUBLIC[u];const lib=u.match(/^\/lib\/(three|cannon-es)\/((?:[\w-]+\/)*[\w.-]+\.js)$/);if(lib&&!u.includes('..'))f='node_modules/'+lib[1]+'/'+lib[2];
  if(!f)return r.writeHead(404),r.end();
@@ -107,9 +120,9 @@ function modDo(p,m){const o=all.get(m.id);
  if(!o||rk(o)>=rk(p))return;
  if(m.a=='promote'&&p.mod==2&&o.mod)return send(p,{t:'say',m:o.name+' is already '+(o.adm?'an admin':'a mod')+', tag hidden'});if((m.a=='promote'||m.a=='demote')&&p.mod==2){if(m.a=='promote'&&!o.mod){const pd=o.dev||'x0'+randomBytes(10).toString('hex');o.mod=1;o.pass=mkPass(pd);send(p,{t:'saved',d:pd,name:o.name});if(o.hush){o.hush=false;send(o,{t:'hush',on:false})}send(o,{t:'modok',lv:1,pass:o.pass})}
   else if(m.a=='demote'&&o.mod){const pd=(o.pass||'').split('.')[0]||o.dev||'';takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()});o.mod=0;o.adm=0;o.main=0;o.co=0;o.pass=null;send(o,{t:'modgone'})}if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
- if(m.a=='hush'){o.hush=!!m.on;send(o,{t:'hush',on:o.hush});if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
+ if(m.a=='hush'){if(m.on&&tv?.by==o.id)tvStop();o.hush=!!m.on;send(o,{t:'hush',on:o.hush});if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
  if(m.a=='ban'&&p.mod!=2&&!p.adm)return send(p,{t:'say',m:'Mods can kick. Only admins and owners can ban'});
- if(m.a=='kick'||m.a=='ban'){if(o.pass&&m.a=='ban'){const pd=o.pass.split('.')[0];takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()})}if(m.a=='ban'&&banKey(o)){const at=Date.now(),u=at+banFor(p,m)[0],k=banKey(o);bans.set(k,Math.max(bans.get(k)||0,u));if(o.dev){send(o,{t:'nban',b:u+'.'+at+'.'+bSig(o.dev,u,at)});for(const x of all.values())if(x.mod==2)send(x,{t:'bsv',b:[k,u,at,o.name]})}lastBan.push({k,name:o.name,o:p.mod==2?1:0});if(lastBan.length>20)lastBan.shift()}if(m.h&&o.room)cast(o.room,{t:'bonk',id:o.id,k:m.a},o);send(o,{t:'err',m:m.a=='ban'?'You are banned for '+banFor(p,m)[1]:'A moderator kicked you'});leave(o);o.ws.close(4001)}
+ if(m.a=='kick'||m.a=='ban'){if(o.pass&&m.a=='ban'){const pd=o.pass.split('.')[0];takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()})}if(m.a=='ban'&&banKey(o)){const at=Date.now(),u=at+banFor(p,m)[0],k=banKey(o);bans.set(k,Math.max(bans.get(k)||0,u));if(o.dev){send(o,{t:'nban',b:u+'.'+at+'.'+bSig(o.dev,u,at)});for(const x of all.values())if(x.mod==2)send(x,{t:'bsv',b:[k,u,at,o.name]})}lastBan.push({k,name:o.name,o:p.mod==2?1:0});if(lastBan.length>20)lastBan.shift()}if(m.h&&o.room)cast(o.room,{t:'bonk',id:o.id,k:m.a},o);send(o,{t:'err',m:m.a=='ban'?'You are banned for '+banFor(p,m)[1]:'A moderator kicked you'});if(tv?.by==o.id)tvStop();leave(o);o.ws.close(4001)}
  modDo(p,{a:'list'})}
 wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.headers['x-forwarded-for'],ip=IPH?(String(q.headers[IPH]||'').trim()||null):xf?null:q.socket.remoteAddress;const p={ip,mod:false,hush:false,ws,id:nid++,name:'RUNNER',fur:0,hat:null,pts:0,room:null,n:0,alive:true};all.set(p.id,p);ws.on('pong',()=>p.alive=true);ws.on('error',()=>{});
  ws.on('message',d=>{if(++p.n>90)return;let m;try{m=JSON.parse(d)}catch{return}if(!m||typeof m!='object')return;const r=p.room;
@@ -120,7 +133,8 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='own'){if(p.mod==2||p.adm&&['grav','sky','freeze','bring'].includes(m.a))ownDo(p,m)}
   else if(m.t=='mod'){if(p.mod)modDo(p,m)}
   else if(m.t=='bd'){buildDo(p,m)}
-  else if(m.t=='hi'){send(p,{t:'bds',l:[...built.values()]});if(typeof m.d=='string'&&/^[a-z0-9]{16,40}$/.test(m.d)&&!p.dev){p.dev=m.d;banNote(p,m.b)}}
+  else if(m.t=='tv'){tvDo(p,m)}
+  else if(m.t=='hi'){if(tv||tvAll)send(p,tvPub());send(p,{t:'bds',l:[...built.values()]});if(typeof m.d=='string'&&/^[a-z0-9]{16,40}$/.test(m.d)&&!p.dev){p.dev=m.d;banNote(p,m.b)}}
   else if(m.t=='join'){if(banned(p))return;look(p,m);join(p,m.code?String(m.code).toUpperCase().slice(0,4):null)}
   else if(m.t=='new'){if(banned(p))return;look(p,m);leave(p);const n={code:code(),players:new Map([[p.id,p]]),host:p.id,votes:new Map(),priv:true};rooms.set(n.code,n);p.room=n;send(p,{t:'room',code:n.code,id:p.id,host:p.id,players:[pub(p)],online:all.size})}
   else if(!r)return;
@@ -136,7 +150,7 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({at:Date.now(),about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift()}}});
  ws.on('close',()=>{leave(p);all.delete(p.id)})});
 setInterval(()=>{for(const p of all.values())p.n=0;for(const r of rooms.values())fixHost(r)},1000);
-setInterval(()=>{const t=Date.now();while(reports.length&&t-reports[0].at>2592e6)reports.shift();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e4)tries.delete(k)},6e4);
+setInterval(()=>{const t=Date.now();if(tv&&t-tv.at>TVT)tvStop();while(reports.length&&t-reports[0].at>2592e6)reports.shift();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e4)tries.delete(k)},6e4);
 setInterval(()=>{for(const p of all.values()){if(!p.alive){p.ws.terminate();continue}p.alive=false;p.ws.ping();send(p,{t:'online',n:all.size})}},5000);
 setInterval(()=>{for(const r of rooms.values()){if(r.tag)stepTag(r);if(r.pvp)stepPvp(r)}},500);
 server.listen(PORT,()=>console.log('LOOB Runners on port '+PORT));

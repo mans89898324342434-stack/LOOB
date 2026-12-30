@@ -48,3 +48,6 @@ Upload to the ALPHA channel first, then fill in the store page, content rating, 
 - Voice connects players directly. Some networks block that; a TURN server in `iceServers` in index.html fixes it.
 - Do not use Gilla VR or Gorilla Tag names, logos or art in the listing.
 - Coins and quests are saved in the player's browser, so they can be edited.
+
+## The lobby TV
+Mods, admins and owners can put one of their recorded videos on the TV by the shop, at most 40 MB. Everybody online sees it. STOP takes it off, and owners can press STAFF ONLY to let everyone use it. Kicking, banning or muting somebody also stops their video. Each showing downloads the video once per player, which counts towards the host's monthly bandwidth.
