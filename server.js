@@ -34,12 +34,12 @@ function join(p,c){let r;if(c){r=rooms.get(c);if(!r)return send(p,{t:'err',m:'No
  else r=[...rooms.values()].filter(x=>!x.priv&&!x.lock&&x!==p.room&&x.players.size<MAX).sort((a,b)=>b.players.size-a.players.size)[0];
  if(r&&r===p.room)return;leave(p);if(!r){r={code:code(),players:new Map(),host:p.id,votes:new Map(),priv:false};rooms.set(r.code,r)}
  cast(r,{t:'joined',p:pub(p)});r.players.set(p.id,p);p.room=r;send(p,{t:'room',code:r.code,id:p.id,host:r.host,players:[...r.players.values()].map(pub),online:all.size});if(r.rule)send(p,{t:'rule',...r.rule})}
-function begin(r,mode,map){r.began=Date.now();const ids=[...r.players.keys()];const wish=ids.filter(i=>r.players.get(i).want),pool=wish.length?wish:ids;r.monster=mode=='versus'&&ids.length>1?pool[randomInt(pool.length)]:0;if(r.monster)r.players.get(r.monster).want=0;r.votes.clear();clearTimeout(r.timer);r.timer=null;cast(r,{t:'start',mode,map,monster:r.monster,seed:randomInt(1e9),ids})}
+function begin(r,mode,map){r.began=Date.now();const ids=[...r.players.keys()];const real=ids.filter(i=>!isCam(r.players.get(i))),wish=real.filter(i=>r.players.get(i).want),pool=wish.length?wish:real.length?real:ids;r.monster=mode=='versus'&&real.length>1?pool[randomInt(pool.length)]:0;if(r.monster)r.players.get(r.monster).want=0;r.votes.clear();clearTimeout(r.timer);r.timer=null;cast(r,{t:'start',mode,map,monster:r.monster,seed:randomInt(1e9),ids})}
 // online tag. The server decides who is it. Up to 3 players pass it on, with 4 or more everyone caught joins in
-const inTag=p=>p.mode==8&&Date.now()-p.seen<5000,tagState=(r,x={})=>({t:'tag',it:r.tag.it,k:r.tag.k,left:Math.max(0,(r.tag.end-Date.now())/1000),...x});
+const isCam=p=>!!(p.pos&&(p.pos[12]&9)==9),inTag=p=>p.mode==8&&Date.now()-p.seen<5000,tagState=(r,x={})=>({t:'tag',it:r.tag.it,k:r.tag.k,left:Math.max(0,(r.tag.end-Date.now())/1000),...x});
 function beginTag(r){const t=Date.now();r.votes.clear();clearTimeout(r.timer);r.timer=null;r.monster=0;r.tag={it:[],k:'',grace:t+6000,end:t+186000,im:new Map(),sent:0};cast(r,{t:'start',mode:'otag'});cast(r,tagState(r))}
 function endTag(r,msg,win){cast(r,{t:'tagend',msg,win});r.tag=null}
-function stepTag(r){const g=r.tag,t=Date.now(),L=[...r.players.values()].filter(inTag);if(t<g.grace)return;if(!L.length){if(t>g.grace+5000)r.tag=null;return}
+function stepTag(r){const g=r.tag,t=Date.now(),L=[...r.players.values()].filter(p=>inTag(p)&&!isCam(p));if(t<g.grace)return;if(!L.length){if(t>g.grace+5000)r.tag=null;return}
  const n=g.it.length;g.it=g.it.filter(i=>L.some(p=>p.id==i));let ch=n!=g.it.length,x={};if(L.length>1){if(!g.k){g.k=L.length>3?'inf':'pot';ch=true}if(!g.it.length){const p=L[randomInt(L.length)];g.it=[p.id];g.first=p.id;g.im.set('w'+p.id,t+2500);ch=true}
   if(g.k=='inf'&&L.every(p=>g.it.includes(p.id)))return endTag(r,'Everybody got caught',[g.first])}
  if(t>g.end)return endTag(r,g.k=='pot'?'Time is up. '+(r.players.get(g.it[0])?.name||'Nobody')+' was it':'Time is up. Survivors win',L.length>1?L.filter(p=>!g.it.includes(p.id)).map(p=>p.id):[]);
