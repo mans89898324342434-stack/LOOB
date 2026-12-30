@@ -23,7 +23,7 @@ const all=new Map(),rooms=new Map();let nid=1,lastBan=[];
 // p.mod is 2 for whoever used the code and 1 for a player they picked. Picked moderators keep a random pass until the server restarts
 const passes=new Set();
 // modes 1 to 3 are the online rounds, and the last number of a position message says which one a player is in
-const inRound=p=>(p.mode>0&&p.mode<4||p.mode==8||p.mode==9)&&Date.now()-p.seen<5000,busy=(r,no)=>[...r.players.values()].some(p=>p!==no&&inRound(p));
+const inRound=p=>(p.mode>0&&p.mode<4||p.mode==8||p.mode==9||p.mode==10)&&Date.now()-p.seen<5000,busy=(r,no)=>[...r.players.values()].some(p=>p!==no&&inRound(p));
 // whoever runs the monsters has to be in the round
 const fixHost=r=>{const h=r.players.get(r.host);if(h&&inRound(h))return;const n=[...r.players.values()].find(inRound);if(n&&n.id!=r.host&&Date.now()-(r.began||0)>4000){r.host=n.id;cast(r,{t:'host',host:n.id})}};
 const send=(p,m)=>{if(p.ws.readyState==1&&p.ws.bufferedAmount<1e6)p.ws.send(JSON.stringify(m))},cast=(r,m,no)=>{for(const p of r.players.values())if(p!==no)send(p,m)};
@@ -47,6 +47,12 @@ function stepTag(r){const g=r.tag,t=Date.now(),L=[...r.players.values()].filter(
  if(ch||t-g.sent>2000){g.sent=t;cast(r,tagState(r,x))}}
 function doTag(r,p,o){const g=r.tag,t=Date.now();if(!g||t<g.grace||!g.it.includes(p.id)||!o||!inTag(o)||!inTag(p)||g.it.includes(o.id)||(g.im.get(o.id)||0)>t||(g.im.get('w'+p.id)||0)>t)return;
  if(Math.hypot(p.pos[0]-o.pos[0],p.pos[1]-o.pos[1],p.pos[2]-o.pos[2])>4)return;if(g.k=='inf')g.it.push(o.id);else{g.it=[o.id];g.im.set(p.id,t+2500)}g.im.set('w'+o.id,t+1200);g.sent=t;cast(r,tagState(r,{by:p.id,who:o.id}))}
+// player against player. Phones and headsets say what they hit; the server checks it, keeps the health and counts the kills
+const PVK=15,inPvp=p=>!!p.pos&&p.mode==10&&Date.now()-p.seen<5000&&!isCam(p),pst=(r,id)=>{let a=r.pvp.s.get(id);if(!a){a={hp:100,k:0,d:0,im:Date.now()+3000,dn:0,lh:0,bud:200,bt:Date.now()};r.pvp.s.set(id,a)}return a},pvState=r=>({t:'pvs',left:Math.max(0,(r.pvp.end-Date.now())/1000),wait:Math.max(0,(r.pvp.grace-Date.now())/1000),s:[...r.pvp.s].filter(([i])=>r.players.has(i)).map(([i,a])=>[i,a.k,a.d,Math.round(a.hp),a.im>Date.now()?1:0])});
+function beginPvp(r){const t=Date.now();r.votes.clear();clearTimeout(r.timer);r.timer=null;r.monster=0;r.pvp={s:new Map(),grace:t+6000,end:t+306000,sent:0};cast(r,{t:'start',mode:'pvp'});cast(r,pvState(r))}
+function endPvp(r,msg){const L=[...r.pvp.s].filter(([i])=>r.players.has(i)),top=Math.max(0,...L.map(([,a])=>a.k)),win=top?L.filter(([,a])=>a.k==top).map(([i])=>i):[];cast(r,pvState(r));cast(r,{t:'pvend',msg:msg||(win.length==1?r.players.get(win[0]).name+' wins with '+top+' kills':win.length?'It is a draw':'Nobody won'),win:msg?[]:win});r.pvp=null}
+function stepPvp(r){const g=r.pvp,t=Date.now(),L=[...r.players.values()].filter(inPvp);if(!L.length){if(t>g.grace+5000)r.pvp=null;return}for(const p of L){const a=pst(r,p.id);if(a.dn&&a.dn<=t){a.dn=0;a.hp=100;a.im=t+2500}else if(!a.dn&&t-a.lh>5000)a.hp=Math.min(100,a.hp+6)}if(t>g.end)return endPvp(r);if(t-g.sent>950){g.sent=t;cast(r,pvState(r))}}
+function doPvp(r,p,m){const g=r.pvp,t=Date.now(),o=r.players.get(m.id);if(!g||t<g.grace||!o||!inPvp(p)||!inPvp(o)||!Number.isFinite(m.d))return;const A=pst(r,p.id),B=pst(r,o.id);if(A.dn||B.dn||B.im>t)return;A.bud=Math.min(260,A.bud+(t-A.bt)*.4);A.bt=t;const d=Math.min(100,m.d,A.bud);if(d<1||Math.hypot(p.pos[0]-o.pos[0],p.pos[1]-o.pos[1],p.pos[2]-o.pos[2])>150)return;A.bud-=d;if(o!==p)A.im=0;B.hp-=d;B.lh=t;const k=B.hp<=0?1:0;if(k){B.hp=0;B.d++;B.dn=t+3600;if(o!==p)A.k++}cast(r,{t:'pvh',by:p.id,who:o.id,hp:Math.round(B.hp),d:Math.round(d),x:m.x?1:0,k,n:A.k});if(k&&A.k>=PVK)endPvp(r)}
 const wss=new WebSocketServer({server,path:'/ws',maxPayload:32768});
 // the owner's menu. Only whoever used the code gets here
 function ownDo(p,m){const r=p.room;if(!r)return;const u=r.rule||(r.rule={g:0,s:-1,f:0,l:0}),say=()=>cast(r,{t:'rule',...u});
@@ -59,7 +65,7 @@ function ownDo(p,m){const r=p.room;if(!r)return;const u=r.rule||(r.rule={g:0,s:-
 function modDo(p,m){const o=all.get(m.id);
  if(m.a=='list')return send(p,{t:'mods',online:all.size,players:[...all.values()].filter(x=>x!==p&&x.room).slice(0,40).map(x=>({id:x.id,name:x.name,room:x.room.code,hush:!!x.hush,mod:x.mod|0})),reports:reports.slice(-10).reverse()});
  if(m.a=='say'&&SAY[m.id])for(const x of all.values())send(x,{t:'say',m:SAY[m.id]});
- if(m.a=='stop'&&p.room?.tag)endTag(p.room,'A moderator stopped the round',[]);else if(m.a=='stop'&&p.room){p.room.monster=0;const e={t:'ev',id:0,e:{k:'end',win:0,msg:'A moderator stopped the round'}};cast(p.room,e)}
+ if(m.a=='stop'&&p.room?.pvp)endPvp(p.room,'A moderator stopped the round');else if(m.a=='stop'&&p.room?.tag)endTag(p.room,'A moderator stopped the round',[]);else if(m.a=='stop'&&p.room){p.room.monster=0;const e={t:'ev',id:0,e:{k:'end',win:0,msg:'A moderator stopped the round'}};cast(p.room,e)}
  if(m.a=='unban'){const b=lastBan.pop();if(b)bans.delete(b.ip);return send(p,{t:'say',m:b?b.name+' can come back':'Nobody to unban'})}
  if(!o||(o.mod|0)>=p.mod)return;
  if(m.a=='promote'&&p.mod==2&&o.mod)return send(p,{t:'say',m:o.name+' is already '+(o.adm?'an admin':'a mod')+', tag hidden'});if((m.a=='promote'||m.a=='demote')&&p.mod==2){if(m.a=='promote'&&!o.mod){o.mod=1;o.pass=randomBytes(18).toString('hex');passes.add(o.pass);if(o.hush){o.hush=false;send(o,{t:'hush',on:false})}send(o,{t:'modok',lv:1,pass:o.pass})}
@@ -80,10 +86,11 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(!r)return;
   else if(m.t=='me'){look(p,m);cast(r,{t:'me',p:pub(p)},p)}
   else if(m.t=='p'){if(Array.isArray(m.d)&&m.d.length==14&&m.d.every(Number.isFinite)){p.mode=m.d[13];p.pos=m.d;p.seen=Date.now();cast(r,{t:'p',id:p.id,d:m.d},p)}}
-  else if(m.t=='ev'){const e=m.e;if(!e||typeof e!='object'||!['m','loot','end','dead','z','zh','sh','grab','rip','free'].includes(e.k))return;if(e.k=='grab'||e.k=='rip'){const o=r.players.get(e.to);if(!r.monster||r.monster!=p.id||!o||o===p||!p.pos||!o.pos||Math.hypot(p.pos[0]-o.pos[0],p.pos[1]-o.pos[1],p.pos[2]-o.pos[2])>7)return}if((e.k=='m'||e.k=='end'||e.k=='z')&&r.host!=p.id)return;if(e.k=='zh'){const h=r.players.get(r.host);if(h&&h!==p)send(h,{t:'ev',id:p.id,e});return}if(e.k=='end')r.monster=0;cast(r,{t:'ev',id:p.id,e},p)}
+  else if(m.t=='ev'){const e=m.e;if(!e||typeof e!='object'||!['m','loot','end','dead','z','zh','sh','grab','rip','free','pull'].includes(e.k))return;if(e.k=='grab'||e.k=='rip'||e.k=='pull'){const o=r.players.get(e.to);if(!r.monster||r.monster!=p.id||!o||o===p||!p.pos||!o.pos||Math.hypot(p.pos[0]-o.pos[0],p.pos[1]-o.pos[1],p.pos[2]-o.pos[2])>7)return}if((e.k=='m'||e.k=='end'||e.k=='z')&&r.host!=p.id)return;if(e.k=='zh'){const h=r.players.get(r.host);if(h&&h!==p)send(h,{t:'ev',id:p.id,e});return}if(e.k=='end')r.monster=0;cast(r,{t:'ev',id:p.id,e},p)}
   else if(m.t=='pts'){p.pts=Math.max(0,Math.min(1e6,m.n|0));cast(r,{t:'me',p:pub(p)},p)}
   else if(m.t=='tag'){doTag(r,p,r.players.get(m.id))}
-  else if(m.t=='start'){if(m.mode=='otag'&&r.tag){send(p,{t:'start',mode:'otag'});return send(p,tagState(r))}if(m.mode=='zomb'&&busy(r,p)&&[...r.players.values()].every(x=>x===p||!inRound(x)||x.mode==9))return send(p,{t:'start',mode:'zomb'});if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(m.mode=='otag')beginTag(r);else if(['run','survive','zomb'].includes(m.mode))begin(r,m.mode)}
+  else if(m.t=='pvp'){doPvp(r,p,m)}
+  else if(m.t=='start'){if(m.mode=='pvp'&&r.pvp){send(p,{t:'start',mode:'pvp'});return send(p,pvState(r))}if(m.mode=='otag'&&r.tag){send(p,{t:'start',mode:'otag'});return send(p,tagState(r))}if(m.mode=='zomb'&&busy(r,p)&&[...r.players.values()].every(x=>x===p||!inRound(x)||x.mode==9))return send(p,{t:'start',mode:'zomb'});if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(m.mode=='otag')beginTag(r);else if(m.mode=='pvp')beginPvp(r);else if(['run','survive','zomb'].includes(m.mode))begin(r,m.mode)}
   else if(m.t=='vote'){if(!['base','flood'].includes(m.map))return;if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});r.votes.set(p.id,m.map);const cnt={};for(const v of r.votes.values())cnt[v]=(cnt[v]||0)+1;const go=()=>{const s=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);r.timer=null;const c2={};for(const v of r.votes.values())c2[v]=(c2[v]||0)+1;const w=Object.entries(c2).sort((a,b)=>b[1]-a[1])[0];if(w&&!busy(r))begin(r,'versus',w[0])};if(r.votes.size>=r.players.size)go();else{r.ends=r.timer?r.ends:Date.now()+15000;if(!r.timer)r.timer=setTimeout(go,15000);cast(r,{t:'votes',cnt,s:Math.ceil((r.ends-Date.now())/1000)})}}
   else if(m.t=='sig'){const o=r.players.get(m.to);if(o)send(o,{t:'sig',id:p.id,d:m.d})}
   else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({at:Date.now(),about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift()}}});
@@ -91,5 +98,5 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
 setInterval(()=>{for(const p of all.values())p.n=0;for(const r of rooms.values())fixHost(r)},1000);
 setInterval(()=>{const t=Date.now();while(reports.length&&t-reports[0].at>2592e6)reports.shift();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e4)tries.delete(k)},6e4);
 setInterval(()=>{for(const p of all.values()){if(!p.alive){p.ws.terminate();continue}p.alive=false;p.ws.ping();send(p,{t:'online',n:all.size})}},5000);
-setInterval(()=>{for(const r of rooms.values())if(r.tag)stepTag(r)},500);
+setInterval(()=>{for(const r of rooms.values()){if(r.tag)stepTag(r);if(r.pvp)stepPvp(r)}},500);
 server.listen(PORT,()=>console.log('Ape Mayhem on port '+PORT));
