@@ -10,7 +10,7 @@ const hash=s=>createHash('sha256').update(s).digest(),flat=s=>s.toUpperCase().re
 const MAIL=/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL||'')?process.env.CONTACT_EMAIL:null;
 const SAY=['Be nice to each other','Server restarts soon','Event starting now'];
 const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg'};
-const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
+const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/music-lob.mp3':'music-lob.mp3','/music-mall.mp3':'music-mall.mp3','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
 const server=http.createServer((q,r)=>{let u;try{u=decodeURIComponent(new URL(q.url,'http://x').pathname)}catch{r.writeHead(400);return r.end()}
  if(u=='/status'){r.writeHead(200,{'content-type':'application/json'});return r.end(JSON.stringify({online:all.size,rooms:rooms.size}))}
  let f=PUBLIC[u];const lib=u.match(/^\/lib\/(three|cannon-es)\/((?:[\w-]+\/)*[\w.-]+\.js)$/);if(lib&&!u.includes('..'))f='node_modules/'+lib[1]+'/'+lib[2];
@@ -18,7 +18,7 @@ const server=http.createServer((q,r)=>{let u;try{u=decodeURIComponent(new URL(q.
  fs.readFile(path.join(dir,f),(e,b)=>{if(e){r.writeHead(404);return r.end()}
   if(f=='index.html')b=b.toString().replaceAll('https://cdn.jsdelivr.net/npm/three@0.170.0/','/lib/three/').replaceAll('https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/','/lib/cannon-es/');
   if(f=='privacy.html')b=b.toString().replace('<!--CONTACT-->',MAIL?`Email <a href="mailto:${MAIL}">${MAIL}</a>`:'Contact details are being set up.');
-  r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream','cache-control':lib||f=='sounds.mp3'?'max-age=86400':'no-cache'});r.end(b)})});
+  r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream','cache-control':lib||f.endsWith('.mp3')?'max-age=86400':'no-cache'});r.end(b)})});
 const all=new Map(),rooms=new Map();let nid=1,lastBan=[];
 // p.mod is 2 for whoever used the code and 1 for a player they picked. Picked moderators keep a random pass until the server restarts
 const passes=new Set();
@@ -28,8 +28,8 @@ const inRound=p=>(p.mode>0&&p.mode<4||p.mode==8||p.mode==9||p.mode==10)&&Date.no
 const fixHost=r=>{const h=r.players.get(r.host);if(h&&inRound(h))return;const n=[...r.players.values()].find(inRound);if(n&&n.id!=r.host&&Date.now()-(r.began||0)>4000){r.host=n.id;cast(r,{t:'host',host:n.id})}};
 const send=(p,m)=>{if(p.ws.readyState==1&&p.ws.bufferedAmount<1e6)p.ws.send(JSON.stringify(m))},cast=(r,m,no)=>{for(const p of r.players.values())if(p!==no)send(p,m)};
 const code=()=>{let c;do c=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[randomInt(24)]).join('');while(rooms.has(c));return c};
-const pub=p=>({id:p.id,name:p.name,fur:p.fur,hat:p.hat,pts:p.pts,own:p.ht?0:p.mod==2?1:p.mod?2:0,adm:p.adm&&!p.ht?1:0,hush:p.hush?1:0,lv:p.lv||1});
-const look=(p,m)=>{look0(p,m);const w=String(m.name||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10);if(w&&p.name!=w&&p.mod!=2)send(p,{t:'nm',n:p.name})},look0=(p,m)=>{p.name=p.mod==2&&OWNER?OWNER:String(m.name||'APE').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10)||'APE';if(p.mod!=2&&OWNER&&(flat(OWNER).startsWith(flat(p.name))&&p.name.length>4||flat(p.name).startsWith(flat(OWNER))))p.name='APE'+p.id;p.fur=Math.max(0,Math.min(40,m.fur|0));p.lv=Math.max(1,Math.min(999,m.lv|0));p.ht=m.ht?1:0;p.hat=typeof m.hat=='string'?m.hat.replace(/\W/g,'').slice(0,12):null};
+const pub=p=>({id:p.id,name:p.name,fur:p.fur,hat:p.hat,pts:p.pts,own:p.ht?0:p.mod==2?1:p.mod?2:0,adm:p.adm&&!p.ht?1:0,vip:p.vip&&!p.ht?1:0,sk:p.sk||0,hush:p.hush?1:0,lv:p.lv||1});
+const look=(p,m)=>{look0(p,m);const w=String(m.name||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10);if(w&&p.name!=w&&p.mod!=2)send(p,{t:'nm',n:p.name})},look0=(p,m)=>{p.name=p.mod==2&&OWNER?OWNER:String(m.name||'APE').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10)||'APE';if(p.mod!=2&&OWNER&&(flat(OWNER).startsWith(flat(p.name))&&p.name.length>4||flat(p.name).startsWith(flat(OWNER))))p.name='APE'+p.id;p.fur=Math.max(0,Math.min(40,m.fur|0));p.lv=Math.max(1,Math.min(999,m.lv|0));p.ht=m.ht?1:0;p.vip=m.vip?1:0;p.sk=Math.max(0,Math.min(20,m.sk|0));p.hat=typeof m.hat=='string'?m.hat.replace(/\W/g,'').slice(0,12):null};
 function leave(p){const r=p.room;if(!r)return;p.room=null;p.mode=0;r.players.delete(p.id);r.votes.delete(p.id);p.want=0;if(p.mod==2&&r.rule&&![...r.players.values()].some(x=>x.mod==2)){r.rule=null;r.lock=false;clearTimeout(r.fz);cast(r,{t:'rule',g:0,s:-1,f:0,l:0})}if(!r.players.size){clearTimeout(r.timer);rooms.delete(r.code);return}if(r.host==p.id)r.host=([...r.players.values()].find(inRound)||r.players.values().next().value).id;cast(r,{t:'left',id:p.id,host:r.host});if(r.monster==p.id)cast(r,{t:'ev',id:0,e:{k:'end',win:1,msg:'The monster left'}})}
 function join(p,c){let r;if(c){r=rooms.get(c);if(!r)return send(p,{t:'err',m:'No room with that code'});if(r.lock&&p.mod!=2)return send(p,{t:'err',m:'That room is locked'});if(r.players.size>=MAX)return send(p,{t:'err',m:'That room is full'})}
  else r=[...rooms.values()].filter(x=>!x.priv&&!x.lock&&x!==p.room&&x.players.size<MAX).sort((a,b)=>b.players.size-a.players.size)[0];

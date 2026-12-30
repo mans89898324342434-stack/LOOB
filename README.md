@@ -16,3 +16,4 @@ Sounds, in `sounds.mp3`, trimmed, levelled and mixed for the game:
 - "[Oculus Audio Pack 01](https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/)" by Oculus VR, LLC, licensed under CC BY 4.0. Files renamed to the UCS naming convention; OGG previews transcoded from the original WAVs. Keep this credit.
 - Guns: [Free Firearm Sound Library](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary), CC0.
 - Explosions: Kenney Sci-fi Sounds, CC0. Ape and creature voices: 80 CC0 creature SFX from OpenGameArt, CC0.
+- Music: "Poor, But Happy" and "New Shoes" by HoliznaCC0, CC0.
