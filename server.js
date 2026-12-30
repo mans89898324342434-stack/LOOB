@@ -1,5 +1,5 @@
 // Ape Mayhem server: serves the game, keeps rooms, relays players. Run: npm start
-import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomBytes,randomInt,createHash,timingSafeEqual} from 'node:crypto';import {WebSocketServer} from 'ws';
+import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomBytes,randomInt,createHash,createHmac,scryptSync,timingSafeEqual} from 'node:crypto';import {WebSocketServer} from 'ws';
 const dir=path.dirname(fileURLToPath(import.meta.url)),PORT=process.env.PORT||8080,MAX=10;
 // Secrets come from the host's settings, never from this file.
 // ADMIN_KEY: a second code, for people you trust. It gives an [ADMIN] tag, the admin menu and the mod tools, but not the owner powers.
@@ -24,7 +24,12 @@ const banKey=p=>p.dev?'d'+p.dev:p.ip?'i'+p.ip:null,banLeft=p=>{const k=banKey(p)
 function banned(p){const t=banLeft(p);if(!t)return false;const h=Math.ceil(t/36e5);send(p,{t:'err',m:'You are banned. '+(h>1?h+' hours':'Less than an hour')+' left'});setTimeout(()=>p.ws.close(4001),200);return true}
 const all=new Map(),rooms=new Map();let nid=1,lastBan=[];
 // p.mod is 2 for whoever used the code and 1 for a player they picked. Picked moderators keep a random pass until the server restarts
-const passes=new Set();
+// a mod pass is signed with the owner's code, so it still works after a restart without a database. It only works on the device it was made for.
+// Changing MOD_KEY cancels every pass. gone holds the ones the owner took back
+// The owner's code alone is too short to sign with: somebody with a pass could try every code at home. So the signature also needs something long that only this server knows
+const LONG=process.env.MOD_SECRET||process.env.RENDER_SERVICE_ID||'',SECRET=scryptSync('loob mods '+(KEY||''),LONG.length>=12?LONG:randomBytes(32),32),gone=new Map(),sig=(d,t,r)=>createHmac('sha256',SECRET).update(d+'.'+t+'.'+r).digest('hex').slice(0,48),mkPass=(d,r='m',t=Date.now())=>d+'.'+t+'.'+r+'.'+sig(d,t,r);
+function goodPass(k,p){const m=typeof k=='string'&&/^([a-z0-9]{16,40})\.(\d{13})\.([ma])\.([0-9a-f]{48})$/.exec(k);if(!m)return null;const[,d,t,role,h]=m;if(!timingSafeEqual(Buffer.from(h),Buffer.from(sig(d,t,role))))return null;if((gone.get(d)||0)>=+t||d!=p.dev&&!d.startsWith('x0'))return null;return role}
+const takeBack=d=>{if(d&&/^[a-z0-9]{16,40}$/.test(d)){gone.set(d,Date.now());if(gone.size>500)gone.delete(gone.keys().next().value)}};
 // modes 1 to 3 are the online rounds, and the last number of a position message says which one a player is in
 const inRound=p=>(p.mode>0&&p.mode<4||p.mode==8||p.mode==9||p.mode==10)&&Date.now()-p.seen<5000,busy=(r,no)=>[...r.players.values()].some(p=>p!==no&&inRound(p));
 // whoever runs the monsters has to be in the round
@@ -83,19 +88,22 @@ function modDo(p,m){const o=all.get(m.id);
  if(m.a=='say'&&SAY[m.id])for(const x of all.values())send(x,{t:'say',m:SAY[m.id]});
  if(m.a=='stop'&&m.y!==1)return;const who=(p.ht?'A moderator':p.name)+' stopped the round';
  if(m.a=='stop'&&p.room?.pvp)endPvp(p.room,who);else if(m.a=='stop'&&p.room?.tag)endTag(p.room,who,[]);else if(m.a=='stop'&&p.room){p.room.monster=0;const e={t:'ev',id:0,e:{k:'end',win:0,msg:who}};cast(p.room,e)}
+ if(m.a=='mkadmin'){if(p.mod!=2||!o||o===p||o.mod==2)return;if(o.adm)return send(p,{t:'say',m:o.name+' is already an admin'});const pd=o.dev||'x0'+randomBytes(10).toString('hex');o.mod=1;o.adm=1;o.pass=mkPass(pd,'a');if(o.hush){o.hush=false;send(o,{t:'hush',on:false})}send(o,{t:'modok',lv:1,adm:1,pass:o.pass});send(p,{t:'saved',d:pd,name:o.name,adm:1});if(o.room)cast(o.room,{t:'me',p:pub(o)},o);return}
+ if(m.a=='revoke'&&p.mod==2&&typeof m.d=='string'){takeBack(m.d);send(p,{t:'unsaved',d:m.d,at:Date.now()});for(const x of all.values())if(x!==p&&x.mod==1&&(x.dev==m.d||(x.pass||'').startsWith(m.d+'.'))){x.mod=0;x.adm=0;x.pass=null;send(x,{t:'modgone'});if(x.room)cast(x.room,{t:'me',p:pub(x)},x)}return}
+ if(m.a=='gone'&&p.mod==2&&Array.isArray(m.l)){for(const e of m.l.slice(0,300))if(Array.isArray(e)&&/^[a-z0-9]{16,40}$/.test(e[0])&&Number.isFinite(e[1])&&e[1]<=Date.now())gone.set(e[0],Math.max(gone.get(e[0])||0,e[1]));for(const x of all.values())if(x.mod==1&&x.pass&&!goodPass(x.pass,x)){x.mod=0;x.adm=0;x.pass=null;send(x,{t:'modgone'});if(x.room)cast(x.room,{t:'me',p:pub(x)},x)}return}
  if(m.a=='unbanall'){if(p.mod!=2)return;const n=bans.size;bans.clear();lastBan=[];return send(p,{t:'say',m:n?n+(n==1?' ban':' bans')+' removed. They can come back':'Nobody is banned'})}
  if(m.a=='unban'){const b=lastBan.pop();if(b)bans.delete(b.k);return send(p,{t:'say',m:b?b.name+' can come back':'Nobody to unban'})}
  if(!o||(o.mod|0)>=p.mod)return;
- if(m.a=='promote'&&p.mod==2&&o.mod)return send(p,{t:'say',m:o.name+' is already '+(o.adm?'an admin':'a mod')+', tag hidden'});if((m.a=='promote'||m.a=='demote')&&p.mod==2){if(m.a=='promote'&&!o.mod){o.mod=1;o.pass=randomBytes(18).toString('hex');passes.add(o.pass);if(o.hush){o.hush=false;send(o,{t:'hush',on:false})}send(o,{t:'modok',lv:1,pass:o.pass})}
-  else if(m.a=='demote'&&o.mod){passes.delete(o.pass);o.mod=0;o.adm=0;o.pass=null;send(o,{t:'modgone'})}if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
+ if(m.a=='promote'&&p.mod==2&&o.mod)return send(p,{t:'say',m:o.name+' is already '+(o.adm?'an admin':'a mod')+', tag hidden'});if((m.a=='promote'||m.a=='demote')&&p.mod==2){if(m.a=='promote'&&!o.mod){const pd=o.dev||'x0'+randomBytes(10).toString('hex');o.mod=1;o.pass=mkPass(pd);send(p,{t:'saved',d:pd,name:o.name});if(o.hush){o.hush=false;send(o,{t:'hush',on:false})}send(o,{t:'modok',lv:1,pass:o.pass})}
+  else if(m.a=='demote'&&o.mod){const pd=(o.pass||'').split('.')[0]||o.dev;takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()});o.mod=0;o.adm=0;o.pass=null;send(o,{t:'modgone'})}if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
  if(m.a=='hush'){o.hush=!!m.on;send(o,{t:'hush',on:o.hush});if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
- if(m.a=='kick'||m.a=='ban'){if(o.pass)passes.delete(o.pass);if(m.a=='ban'&&banKey(o)){bans.set(banKey(o),Date.now()+864e5);lastBan.push({k:banKey(o),name:o.name});if(lastBan.length>20)lastBan.shift()}if(m.h&&o.room)cast(o.room,{t:'bonk',id:o.id,k:m.a},o);send(o,{t:'err',m:m.a=='ban'?'You are banned for 24 hours':'A moderator kicked you'});leave(o);o.ws.close(4001)}
+ if(m.a=='kick'||m.a=='ban'){if(o.pass&&m.a=='ban'){const pd=o.pass.split('.')[0];takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()})}if(m.a=='ban'&&banKey(o)){bans.set(banKey(o),Date.now()+864e5);lastBan.push({k:banKey(o),name:o.name});if(lastBan.length>20)lastBan.shift()}if(m.h&&o.room)cast(o.room,{t:'bonk',id:o.id,k:m.a},o);send(o,{t:'err',m:m.a=='ban'?'You are banned for 24 hours':'A moderator kicked you'});leave(o);o.ws.close(4001)}
  modDo(p,{a:'list'})}
 wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.headers['x-forwarded-for'],ip=IPH?(String(q.headers[IPH]||'').trim()||null):xf?null:q.socket.remoteAddress;const p={ip,mod:false,hush:false,ws,id:nid++,name:'APE',fur:0,hat:null,pts:0,room:null,n:0,alive:true};all.set(p.id,p);ws.on('pong',()=>p.alive=true);ws.on('error',()=>{});
  ws.on('message',d=>{if(++p.n>90)return;let m;try{m=JSON.parse(d)}catch{return}if(!m||typeof m!='object')return;const r=p.room;
   if(m.t=='modlogin'){const k=p.ip||'proxy',a=tries.get(k)||{n:0,at:Date.now()};if(Date.now()-a.at>3e4){a.n=0;a.at=Date.now()}const w=m.w==='adm'?'adm':0;if(!KEY&&!AKEY)return send(p,{t:'modno',w,m:'Mod room is not set up'});if(a.n>=5)return send(p,{t:'modno',w,busy:1,m:'Wait '+Math.max(1,Math.ceil((a.at+3e4-Date.now())/1000))+' seconds'});
    if(KEY&&typeof m.k=='string'&&timingSafeEqual(hash(m.k),hash(KEY))){tries.delete(k);if(p.dev)bans.delete('d'+p.dev);p.mod=2;if(OWNER)p.name=OWNER;send(p,{t:'modok',lv:2,name:OWNER||null});if(r)cast(r,{t:'me',p:pub(p)},p)}else if(AKEY&&typeof m.k=='string'&&timingSafeEqual(hash(m.k),hash(AKEY))){tries.delete(k);if(p.dev)bans.delete('d'+p.dev);p.adm=1;p.mod=p.mod||1;if(p.hush){p.hush=false;send(p,{t:'hush',on:false})}send(p,{t:'modok',lv:p.mod,adm:1});if(r)cast(r,{t:'me',p:pub(p)},p)}else{a.n++;if(a.n>=5)a.at=Date.now();tries.set(k,a);send(p,{t:'modno',w,m:'Wrong code'})}}
-  else if(m.t=='modpass'){if(p.mod)return;if(typeof m.k=='string'&&passes.has(m.k)){p.mod=1;p.pass=m.k;send(p,{t:'modok',lv:1,pass:m.k});if(r)cast(r,{t:'me',p:pub(p)},p)}else send(p,{t:'modgone',q:1})}
+  else if(m.t=='modpass'){if(p.mod)return;const role=goodPass(m.k,p);if(role){p.mod=1;p.adm=role=='a'?1:p.adm;p.pass=m.k;send(p,{t:'modok',lv:1,pass:m.k,adm:p.adm?1:undefined});if(r)cast(r,{t:'me',p:pub(p)},p)}else send(p,{t:'modgone',q:1})}
   else if(m.t=='want'){p.want=m.on?1:0}
   else if(m.t=='own'){if(p.mod==2||p.adm&&['grav','sky','freeze','bring'].includes(m.a))ownDo(p,m)}
   else if(m.t=='mod'){if(p.mod)modDo(p,m)}

@@ -15,7 +15,7 @@ Run one copy only, because rooms live in that copy's memory. Free hosting may sl
 ## 2. Mod room
 In the lobby, open the computer, pick MOD, and enter the code. The gold door by the shop opens.
 Inside: player list, go to room, mute, kick, 24 hour ban, reports, announcements and round controls.
-Whoever used the code can press MAKE MOD next to a player, and REMOVE MOD later. Picked mods can mute, kick and ban, but cannot pick others or act on the owner. They stay mods until the server restarts.
+Whoever used the code can press MAKE MOD next to a player, and REMOVE MOD later. Picked mods can mute, kick and ban, but cannot pick others or act on the owner. They stay mods, also after a restart, until the owner removes them (Owner menu, Remove mod). Their pass is signed with `MOD_KEY` plus Render's own service id, or `MOD_SECRET` (12 or more characters) on another host; without either, mods last until the server restarts.
 The owner also gets an Owner tab in the spawn menu (Q, the wrist menu, or the OWNER button on a phone). On a phone, enter the mod code under Menu, World: bring, freeze, gravity, sky, lock the room, coins, fly, speed and invisible. Room rules reset when the owner leaves.
 Five wrong codes in a row mean a 30 second wait, so a longer code is safer.
 The mod tools are on the CONTROLS panel. On a keyboard: B ban hammer, J kick hammer, K kick gun. For the hammers, hold the trigger and swing. Kicked players can come back, banned players cannot for 24 hours. UNDO LAST BAN lets the last person back in.
