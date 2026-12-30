@@ -22,24 +22,35 @@ const all=new Map(),rooms=new Map();let nid=1,lastBan=[];
 // p.mod is 2 for whoever used the code and 1 for a player they picked. Picked moderators keep a random pass until the server restarts
 const passes=new Set();
 // modes 1 to 3 are the online rounds, and the last number of a position message says which one a player is in
-const inRound=p=>p.mode>0&&p.mode<4&&Date.now()-p.seen<5000,busy=(r,no)=>[...r.players.values()].some(p=>p!==no&&inRound(p));
+const inRound=p=>(p.mode>0&&p.mode<4||p.mode==8)&&Date.now()-p.seen<5000,busy=(r,no)=>[...r.players.values()].some(p=>p!==no&&inRound(p));
 // whoever runs the monsters has to be in the round
 const fixHost=r=>{const h=r.players.get(r.host);if(h&&inRound(h))return;const n=[...r.players.values()].find(inRound);if(n&&n.id!=r.host&&Date.now()-(r.began||0)>4000){r.host=n.id;cast(r,{t:'host',host:n.id})}};
 const send=(p,m)=>{if(p.ws.readyState==1&&p.ws.bufferedAmount<1e6)p.ws.send(JSON.stringify(m))},cast=(r,m,no)=>{for(const p of r.players.values())if(p!==no)send(p,m)};
 const code=()=>{let c;do c=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[randomInt(24)]).join('');while(rooms.has(c));return c};
-const pub=p=>({id:p.id,name:p.name,fur:p.fur,hat:p.hat,pts:p.pts,own:p.mod==2?1:p.mod?2:0,hush:p.hush?1:0});
-const look=(p,m)=>{p.name=p.mod==2&&OWNER?OWNER:String(m.name||'APE').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10)||'APE';if(p.mod!=2&&OWNER&&(flat(OWNER).startsWith(flat(p.name))&&p.name.length>4||flat(p.name).startsWith(flat(OWNER))))p.name='APE'+p.id;p.fur=Math.max(0,Math.min(20,m.fur|0));p.hat=typeof m.hat=='string'?m.hat.replace(/\W/g,'').slice(0,12):null};
+const pub=p=>({id:p.id,name:p.name,fur:p.fur,hat:p.hat,pts:p.pts,own:p.mod==2?1:p.mod?2:0,hush:p.hush?1:0,lv:p.lv||1});
+const look=(p,m)=>{p.name=p.mod==2&&OWNER?OWNER:String(m.name||'APE').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,10)||'APE';if(p.mod!=2&&OWNER&&(flat(OWNER).startsWith(flat(p.name))&&p.name.length>4||flat(p.name).startsWith(flat(OWNER))))p.name='APE'+p.id;p.fur=Math.max(0,Math.min(20,m.fur|0));p.lv=Math.max(1,Math.min(999,m.lv|0));p.hat=typeof m.hat=='string'?m.hat.replace(/\W/g,'').slice(0,12):null};
 function leave(p){const r=p.room;if(!r)return;p.room=null;p.mode=0;r.players.delete(p.id);r.votes.delete(p.id);if(!r.players.size){clearTimeout(r.timer);rooms.delete(r.code);return}if(r.host==p.id)r.host=([...r.players.values()].find(inRound)||r.players.values().next().value).id;cast(r,{t:'left',id:p.id,host:r.host});if(r.monster==p.id)cast(r,{t:'ev',id:0,e:{k:'end',win:1,msg:'The monster left'}})}
 function join(p,c){let r;if(c){r=rooms.get(c);if(!r)return send(p,{t:'err',m:'No room with that code'});if(r.players.size>=MAX)return send(p,{t:'err',m:'That room is full'})}
  else r=[...rooms.values()].filter(x=>!x.priv&&x!==p.room&&x.players.size<MAX).sort((a,b)=>b.players.size-a.players.size)[0];
  if(r&&r===p.room)return;leave(p);if(!r){r={code:code(),players:new Map(),host:p.id,votes:new Map(),priv:false};rooms.set(r.code,r)}
  cast(r,{t:'joined',p:pub(p)});r.players.set(p.id,p);p.room=r;send(p,{t:'room',code:r.code,id:p.id,host:r.host,players:[...r.players.values()].map(pub),online:all.size})}
 function begin(r,mode,map){r.began=Date.now();const ids=[...r.players.keys()];r.monster=mode=='versus'&&ids.length>1?ids[randomInt(ids.length)]:0;r.votes.clear();clearTimeout(r.timer);r.timer=null;cast(r,{t:'start',mode,map,monster:r.monster,seed:randomInt(1e9),ids})}
+// online tag. The server decides who is it. Up to 3 players pass it on, with 4 or more everyone caught joins in
+const inTag=p=>p.mode==8&&Date.now()-p.seen<5000,tagState=(r,x={})=>({t:'tag',it:r.tag.it,k:r.tag.k,left:Math.max(0,(r.tag.end-Date.now())/1000),...x});
+function beginTag(r){const t=Date.now();r.votes.clear();clearTimeout(r.timer);r.timer=null;r.monster=0;r.tag={it:[],k:'',grace:t+6000,end:t+186000,im:new Map(),sent:0};cast(r,{t:'start',mode:'otag'});cast(r,tagState(r))}
+function endTag(r,msg,win){cast(r,{t:'tagend',msg,win});r.tag=null}
+function stepTag(r){const g=r.tag,t=Date.now(),L=[...r.players.values()].filter(inTag);if(t<g.grace)return;if(!L.length){if(t>g.grace+5000)r.tag=null;return}
+ const n=g.it.length;g.it=g.it.filter(i=>L.some(p=>p.id==i));let ch=n!=g.it.length,x={};if(L.length>1){if(!g.k){g.k=L.length>3?'inf':'pot';ch=true}if(!g.it.length){const p=L[randomInt(L.length)];g.it=[p.id];g.first=p.id;g.im.set('w'+p.id,t+2500);ch=true}
+  if(g.k=='inf'&&L.every(p=>g.it.includes(p.id)))return endTag(r,'Everybody got caught',[g.first])}
+ if(t>g.end)return endTag(r,g.k=='pot'?'Time is up. '+(r.players.get(g.it[0])?.name||'Nobody')+' was it':'Time is up. Survivors win',L.length>1?L.filter(p=>!g.it.includes(p.id)).map(p=>p.id):[]);
+ if(ch||t-g.sent>2000){g.sent=t;cast(r,tagState(r,x))}}
+function doTag(r,p,o){const g=r.tag,t=Date.now();if(!g||t<g.grace||!g.it.includes(p.id)||!o||!inTag(o)||!inTag(p)||g.it.includes(o.id)||(g.im.get(o.id)||0)>t||(g.im.get('w'+p.id)||0)>t)return;
+ if(Math.hypot(p.pos[0]-o.pos[0],p.pos[1]-o.pos[1],p.pos[2]-o.pos[2])>4)return;if(g.k=='inf')g.it.push(o.id);else{g.it=[o.id];g.im.set(p.id,t+2500)}g.im.set('w'+o.id,t+1200);g.sent=t;cast(r,tagState(r,{by:p.id,who:o.id}))}
 const wss=new WebSocketServer({server,path:'/ws',maxPayload:32768});
 function modDo(p,m){const o=all.get(m.id);
  if(m.a=='list')return send(p,{t:'mods',online:all.size,players:[...all.values()].filter(x=>x!==p&&x.room).slice(0,40).map(x=>({id:x.id,name:x.name,room:x.room.code,hush:!!x.hush,mod:x.mod|0})),reports:reports.slice(-10).reverse()});
  if(m.a=='say'&&SAY[m.id])for(const x of all.values())send(x,{t:'say',m:SAY[m.id]});
- if(m.a=='stop'&&p.room){p.room.monster=0;const e={t:'ev',id:0,e:{k:'end',win:0,msg:'A moderator stopped the round'}};cast(p.room,e)}
+ if(m.a=='stop'&&p.room?.tag)endTag(p.room,'A moderator stopped the round',[]);else if(m.a=='stop'&&p.room){p.room.monster=0;const e={t:'ev',id:0,e:{k:'end',win:0,msg:'A moderator stopped the round'}};cast(p.room,e)}
  if(m.a=='unban'){const b=lastBan.pop();if(b)bans.delete(b.ip);return send(p,{t:'say',m:b?b.name+' can come back':'Nobody to unban'})}
  if(!o||(o.mod|0)>=p.mod)return;
  if((m.a=='promote'||m.a=='demote')&&p.mod==2){if(m.a=='promote'&&!o.mod){o.mod=1;o.pass=randomBytes(18).toString('hex');passes.add(o.pass);if(o.hush){o.hush=false;send(o,{t:'hush',on:false})}send(o,{t:'modok',lv:1,pass:o.pass})}
@@ -57,10 +68,11 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='new'){look(p,m);leave(p);const n={code:code(),players:new Map([[p.id,p]]),host:p.id,votes:new Map(),priv:true};rooms.set(n.code,n);p.room=n;send(p,{t:'room',code:n.code,id:p.id,host:p.id,players:[pub(p)],online:all.size})}
   else if(!r)return;
   else if(m.t=='me'){look(p,m);cast(r,{t:'me',p:pub(p)},p)}
-  else if(m.t=='p'){if(Array.isArray(m.d)&&m.d.length==14&&m.d.every(Number.isFinite)){p.mode=m.d[13];p.seen=Date.now();cast(r,{t:'p',id:p.id,d:m.d},p)}}
+  else if(m.t=='p'){if(Array.isArray(m.d)&&m.d.length==14&&m.d.every(Number.isFinite)){p.mode=m.d[13];p.pos=m.d;p.seen=Date.now();cast(r,{t:'p',id:p.id,d:m.d},p)}}
   else if(m.t=='ev'){const e=m.e;if(!e||typeof e!='object'||!['m','loot','end','dead'].includes(e.k))return;if((e.k=='m'||e.k=='end')&&r.host!=p.id)return;if(e.k=='end')r.monster=0;cast(r,{t:'ev',id:p.id,e},p)}
   else if(m.t=='pts'){p.pts=Math.max(0,Math.min(1e6,m.n|0));cast(r,{t:'me',p:pub(p)},p)}
-  else if(m.t=='start'){if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(['run','survive'].includes(m.mode))begin(r,m.mode)}
+  else if(m.t=='tag'){doTag(r,p,r.players.get(m.id))}
+  else if(m.t=='start'){if(m.mode=='otag'&&r.tag){send(p,{t:'start',mode:'otag'});return send(p,tagState(r))}if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(m.mode=='otag')beginTag(r);else if(['run','survive'].includes(m.mode))begin(r,m.mode)}
   else if(m.t=='vote'){if(!['base','flood'].includes(m.map))return;if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});r.votes.set(p.id,m.map);const cnt={};for(const v of r.votes.values())cnt[v]=(cnt[v]||0)+1;const go=()=>{const s=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);r.timer=null;const c2={};for(const v of r.votes.values())c2[v]=(c2[v]||0)+1;const w=Object.entries(c2).sort((a,b)=>b[1]-a[1])[0];if(w&&!busy(r))begin(r,'versus',w[0])};if(r.votes.size>=r.players.size)go();else{r.ends=r.timer?r.ends:Date.now()+15000;if(!r.timer)r.timer=setTimeout(go,15000);cast(r,{t:'votes',cnt,s:Math.ceil((r.ends-Date.now())/1000)})}}
   else if(m.t=='sig'){const o=r.players.get(m.to);if(o)send(o,{t:'sig',id:p.id,d:m.d})}
   else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({at:Date.now(),about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift()}}});
@@ -68,4 +80,5 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
 setInterval(()=>{for(const p of all.values())p.n=0;for(const r of rooms.values())fixHost(r)},1000);
 setInterval(()=>{const t=Date.now();while(reports.length&&t-reports[0].at>2592e6)reports.shift();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e4)tries.delete(k)},6e4);
 setInterval(()=>{for(const p of all.values()){if(!p.alive){p.ws.terminate();continue}p.alive=false;p.ws.ping();send(p,{t:'online',n:all.size})}},5000);
+setInterval(()=>{for(const r of rooms.values())if(r.tag)stepTag(r)},500);
 server.listen(PORT,()=>console.log('Ape Mayhem on port '+PORT));
