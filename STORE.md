@@ -21,6 +21,8 @@ Five wrong codes in a row mean a 30 second wait, so a longer code is safer.
 The mod tools are on the CONTROLS panel. On a keyboard: B ban hammer, J kick hammer, K kick gun. For the hammers, hold the trigger and swing. Kicked players can come back, banned players cannot for 24 hours. UNDO LAST BAN lets the last person back in.
 Bans need `IP_HEADER` to name the header your host sets with the visitor's address. Check a ban on the live site before relying on it. Restarting the server clears bans and the report list.
 
+Build mode: on a computer the owner presses P to place and move pieces while people play. Everybody sees it at once, in every room. The server forgets when it restarts, and the owner's browser puts the pieces back. To make a build permanent, use Build, Save to a file, and put that file in this repository as `world.json`.
+
 ## 3. Build the app
 The package name is `com.loobvr.app` and cannot change after release. `assetlinks.json` holds the signing key's fingerprint, which is meant to be public. The key and its password are not in this repository; keep them safe, because every update needs them.
 The app enters VR by itself when it opens. Store uploads need target API level 34 and a v2 signature.
