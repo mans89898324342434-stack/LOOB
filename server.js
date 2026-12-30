@@ -21,7 +21,12 @@ const server=http.createServer((q,r)=>{let u;try{u=decodeURIComponent(new URL(q.
   r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream','cache-control':lib||f.endsWith('.mp3')?'max-age=86400':'no-cache'});r.end(b)})});
 // a ban is for one device, not for everybody on the same wifi. Old games that send no device number fall back to the address. Mods and the owner are never kept out
 const banKey=p=>p.dev?'d'+p.dev:p.ip?'i'+p.ip:null,banLeft=p=>{const k=banKey(p);return p.mod||!k?0:Math.max(0,(bans.get(k)||0)-Date.now())};
-function banned(p){const t=banLeft(p);if(!t)return false;const h=Math.ceil(t/36e5);send(p,{t:'err',m:'You are banned. '+(h>1?h+' hours':'Less than an hour')+' left'});setTimeout(()=>p.ws.close(4001),200);return true}
+// Admins ban for an hour, owners for 30 days. There is no database, so a ban also lives as a signed note on the banned device and in the owner's browser, and both survive a restart
+const HOUR=36e5,MONTH=30*864e5,unb=new Map();let unbAll=0;
+const bSig=(d,u,a)=>createHmac('sha256',SECRET).update('ban.'+d+'.'+u+'.'+a).digest('hex').slice(0,48),lifted=(k,at)=>unbAll>=at||(unb.get(k)||0)>=at;
+function banNote(p,b){const m=typeof b=='string'&&/^(\d{13})\.(\d{13})\.([0-9a-f]{48})$/.exec(b);if(!m||!p.dev)return;if(!timingSafeEqual(Buffer.from(m[3]),Buffer.from(bSig(p.dev,m[1],m[2]))))return;const k='d'+p.dev;if(+m[1]<=Date.now()||lifted(k,+m[2]))return send(p,{t:'nban'});bans.set(k,Math.max(bans.get(k)||0,+m[1]))}
+function unban(p,k){const at=Date.now();if(k=='*'){unbAll=at;bans.clear();lastBan=[]}else{bans.delete(k);unb.set(k,at);if(unb.size>500)unb.delete(unb.keys().next().value)}for(const x of all.values())if(x.mod==2)send(x,{t:'bsv',un:k,at})}
+function banned(p){const t=banLeft(p);if(!t)return false;const h=Math.ceil(t/36e5);send(p,{t:'err',m:'You are banned. '+(h>48?Math.ceil(h/24)+' days':h>1?h+' hours':Math.max(1,Math.ceil(t/6e4))+' minutes')+' left'});setTimeout(()=>p.ws.close(4001),200);return true}
 const all=new Map(),rooms=new Map();let nid=1,lastBan=[];
 // p.mod is 2 for whoever used the code and 1 for a player they picked. Picked moderators keep a random pass until the server restarts
 // a mod pass is signed with the owner's code, so it still works after a restart without a database. It only works on the device it was made for.
@@ -94,13 +99,17 @@ function modDo(p,m){const o=all.get(m.id);
  if(m.a=='mkadmin'){if(p.mod!=2||!o||o===p||o.mod==2)return;if(o.adm)return send(p,{t:'say',m:o.name+' is already an admin'});const pd=o.dev||'x0'+randomBytes(10).toString('hex');o.mod=1;o.adm=1;o.pass=mkPass(pd,'a');if(o.hush){o.hush=false;send(o,{t:'hush',on:false})}send(o,{t:'modok',lv:1,adm:1,pass:o.pass});send(p,{t:'saved',d:pd,name:o.name,adm:1});if(o.room)cast(o.room,{t:'me',p:pub(o)},o);return}
  if(m.a=='revoke'&&p.mod==2&&typeof m.d=='string'){takeBack(m.d);send(p,{t:'unsaved',d:m.d,at:Date.now()});for(const x of all.values())if(x!==p&&x.mod==1&&(x.dev==m.d||(x.pass||'').startsWith(m.d+'.'))){x.mod=0;x.adm=0;x.pass=null;send(x,{t:'modgone'});if(x.room)cast(x.room,{t:'me',p:pub(x)},x)}return}
  if(m.a=='gone'&&p.mod==2&&Array.isArray(m.l)){for(const e of m.l.slice(0,300))if(Array.isArray(e)&&/^[a-z0-9]{16,40}$/.test(e[0])&&Number.isFinite(e[1])&&e[1]<=Date.now())gone.set(e[0],Math.max(gone.get(e[0])||0,e[1]));for(const x of all.values())if(x.mod==1&&x.pass&&!goodPass(x.pass,x)){x.mod=0;x.adm=0;x.pass=null;send(x,{t:'modgone'});if(x.room)cast(x.room,{t:'me',p:pub(x)},x)}return}
- if(m.a=='unbanall'){if(p.mod!=2)return;const n=bans.size;bans.clear();lastBan=[];return send(p,{t:'say',m:n?n+(n==1?' ban':' bans')+' removed. They can come back':'Nobody is banned'})}
- if(m.a=='unban'){const b=lastBan.pop();if(b)bans.delete(b.k);return send(p,{t:'say',m:b?b.name+' can come back':'Nobody to unban'})}
+ if(m.a=='unbanall'){if(p.mod!=2)return;const n=bans.size;unban(p,'*');return send(p,{t:'say',m:n?n+(n==1?' ban':' bans')+' removed. They can come back':'Nobody is banned'})}
+ if(m.a=='bans'){if(p.mod!=2)return;const now=Date.now(),num=x=>Number.isFinite(x)&&x>0;if(num(m.ua)&&m.ua<=now)unbAll=Math.max(unbAll,m.ua);for(const e of Array.isArray(m.un)?m.un.slice(0,300):[])if(Array.isArray(e)&&/^d[a-z0-9]{16,40}$/.test(e[0])&&num(e[1])&&e[1]<=now)unb.set(e[0],Math.max(unb.get(e[0])||0,e[1]));
+  for(const e of Array.isArray(m.l)?m.l.slice(-300):[])if(Array.isArray(e)&&/^d[a-z0-9]{16,40}$/.test(e[0])&&num(e[1])&&num(e[2])&&e[2]<=now&&e[1]>now&&e[1]<=e[2]+MONTH&&!lifted(e[0],e[2])&&!bans.has(e[0])){bans.set(e[0],e[1]);lastBan.push({k:e[0],name:String(e[3]||'Player').replace(/[^A-Za-z0-9]/g,'').slice(0,16),o:1});if(lastBan.length>20)lastBan.shift()}
+  for(const x of all.values())if(!x.mod&&x.room&&banLeft(x)){leave(x);banned(x)}return}
+ if(m.a=='unban'){if(p.mod!=2&&!p.adm)return send(p,{t:'say',m:'Only admins and owners can do that'});let i=lastBan.length-1;if(p.mod!=2)while(i>=0&&lastBan[i].o)i--;const b=i>=0?lastBan.splice(i,1)[0]:null;if(b)unban(p,b.k);return send(p,{t:'say',m:b?b.name+' can come back':'Nobody to unban'})}
  if(!o||rk(o)>=rk(p))return;
  if(m.a=='promote'&&p.mod==2&&o.mod)return send(p,{t:'say',m:o.name+' is already '+(o.adm?'an admin':'a mod')+', tag hidden'});if((m.a=='promote'||m.a=='demote')&&p.mod==2){if(m.a=='promote'&&!o.mod){const pd=o.dev||'x0'+randomBytes(10).toString('hex');o.mod=1;o.pass=mkPass(pd);send(p,{t:'saved',d:pd,name:o.name});if(o.hush){o.hush=false;send(o,{t:'hush',on:false})}send(o,{t:'modok',lv:1,pass:o.pass})}
   else if(m.a=='demote'&&o.mod){const pd=(o.pass||'').split('.')[0]||o.dev||'';takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()});o.mod=0;o.adm=0;o.main=0;o.co=0;o.pass=null;send(o,{t:'modgone'})}if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
  if(m.a=='hush'){o.hush=!!m.on;send(o,{t:'hush',on:o.hush});if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
- if(m.a=='kick'||m.a=='ban'){if(o.pass&&m.a=='ban'){const pd=o.pass.split('.')[0];takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()})}if(m.a=='ban'&&banKey(o)){bans.set(banKey(o),Date.now()+864e5);lastBan.push({k:banKey(o),name:o.name});if(lastBan.length>20)lastBan.shift()}if(m.h&&o.room)cast(o.room,{t:'bonk',id:o.id,k:m.a},o);send(o,{t:'err',m:m.a=='ban'?'You are banned for 24 hours':'A moderator kicked you'});leave(o);o.ws.close(4001)}
+ if(m.a=='ban'&&p.mod!=2&&!p.adm)return send(p,{t:'say',m:'Mods can kick. Only admins and owners can ban'});
+ if(m.a=='kick'||m.a=='ban'){if(o.pass&&m.a=='ban'){const pd=o.pass.split('.')[0];takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()})}if(m.a=='ban'&&banKey(o)){const at=Date.now(),u=at+(p.mod==2?MONTH:HOUR),k=banKey(o);bans.set(k,Math.max(bans.get(k)||0,u));if(o.dev){send(o,{t:'nban',b:u+'.'+at+'.'+bSig(o.dev,u,at)});for(const x of all.values())if(x.mod==2)send(x,{t:'bsv',b:[k,u,at,o.name]})}lastBan.push({k,name:o.name,o:p.mod==2?1:0});if(lastBan.length>20)lastBan.shift()}if(m.h&&o.room)cast(o.room,{t:'bonk',id:o.id,k:m.a},o);send(o,{t:'err',m:m.a=='ban'?'You are banned for '+(p.mod==2?'1 month':'1 hour'):'A moderator kicked you'});leave(o);o.ws.close(4001)}
  modDo(p,{a:'list'})}
 wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.headers['x-forwarded-for'],ip=IPH?(String(q.headers[IPH]||'').trim()||null):xf?null:q.socket.remoteAddress;const p={ip,mod:false,hush:false,ws,id:nid++,name:'RUNNER',fur:0,hat:null,pts:0,room:null,n:0,alive:true};all.set(p.id,p);ws.on('pong',()=>p.alive=true);ws.on('error',()=>{});
  ws.on('message',d=>{if(++p.n>90)return;let m;try{m=JSON.parse(d)}catch{return}if(!m||typeof m!='object')return;const r=p.room;
@@ -111,7 +120,7 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='own'){if(p.mod==2||p.adm&&['grav','sky','freeze','bring'].includes(m.a))ownDo(p,m)}
   else if(m.t=='mod'){if(p.mod)modDo(p,m)}
   else if(m.t=='bd'){buildDo(p,m)}
-  else if(m.t=='hi'){send(p,{t:'bds',l:[...built.values()]});if(typeof m.d=='string'&&/^[a-z0-9]{16,40}$/.test(m.d)&&!p.dev)p.dev=m.d}
+  else if(m.t=='hi'){send(p,{t:'bds',l:[...built.values()]});if(typeof m.d=='string'&&/^[a-z0-9]{16,40}$/.test(m.d)&&!p.dev){p.dev=m.d;banNote(p,m.b)}}
   else if(m.t=='join'){if(banned(p))return;look(p,m);join(p,m.code?String(m.code).toUpperCase().slice(0,4):null)}
   else if(m.t=='new'){if(banned(p))return;look(p,m);leave(p);const n={code:code(),players:new Map([[p.id,p]]),host:p.id,votes:new Map(),priv:true};rooms.set(n.code,n);p.room=n;send(p,{t:'room',code:n.code,id:p.id,host:p.id,players:[pub(p)],online:all.size})}
   else if(!r)return;
