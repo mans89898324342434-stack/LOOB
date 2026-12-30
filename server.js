@@ -1,6 +1,6 @@
 // Ape Mayhem server: serves the game, keeps rooms, relays players. Run: npm start
 import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import {randomBytes,randomInt,createHash,timingSafeEqual} from 'node:crypto';import {WebSocketServer} from 'ws';
-const dir=path.dirname(fileURLToPath(import.meta.url)),PORT=process.env.PORT||8080,MAX=8;
+const dir=path.dirname(fileURLToPath(import.meta.url)),PORT=process.env.PORT||8080,MAX=10;
 // Secrets come from the host's settings, never from this file.
 // MOD_KEY: 4 to 24 capital letters or numbers. Longer is much harder to guess. MOD_NAME: the owner's name. IP_HEADER: the header your host always sets itself with the visitor's address, such as cf-connecting-ip. Without it, bans behind a proxy only kick.
 const KEY=/^[A-Z0-9]{4,24}$/.test(process.env.MOD_KEY||'')?process.env.MOD_KEY:null,OWNER=String(process.env.MOD_NAME||'').replace(/[^A-Za-z0-9]/g,'').slice(0,16),IPH=String(process.env.IP_HEADER||'').toLowerCase();
@@ -22,7 +22,7 @@ const all=new Map(),rooms=new Map();let nid=1,lastBan=[];
 // p.mod is 2 for whoever used the code and 1 for a player they picked. Picked moderators keep a random pass until the server restarts
 const passes=new Set();
 // modes 1 to 3 are the online rounds, and the last number of a position message says which one a player is in
-const inRound=p=>(p.mode>0&&p.mode<4||p.mode==8)&&Date.now()-p.seen<5000,busy=(r,no)=>[...r.players.values()].some(p=>p!==no&&inRound(p));
+const inRound=p=>(p.mode>0&&p.mode<4||p.mode==8||p.mode==9)&&Date.now()-p.seen<5000,busy=(r,no)=>[...r.players.values()].some(p=>p!==no&&inRound(p));
 // whoever runs the monsters has to be in the round
 const fixHost=r=>{const h=r.players.get(r.host);if(h&&inRound(h))return;const n=[...r.players.values()].find(inRound);if(n&&n.id!=r.host&&Date.now()-(r.began||0)>4000){r.host=n.id;cast(r,{t:'host',host:n.id})}};
 const send=(p,m)=>{if(p.ws.readyState==1&&p.ws.bufferedAmount<1e6)p.ws.send(JSON.stringify(m))},cast=(r,m,no)=>{for(const p of r.players.values())if(p!==no)send(p,m)};
@@ -69,10 +69,10 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(!r)return;
   else if(m.t=='me'){look(p,m);cast(r,{t:'me',p:pub(p)},p)}
   else if(m.t=='p'){if(Array.isArray(m.d)&&m.d.length==14&&m.d.every(Number.isFinite)){p.mode=m.d[13];p.pos=m.d;p.seen=Date.now();cast(r,{t:'p',id:p.id,d:m.d},p)}}
-  else if(m.t=='ev'){const e=m.e;if(!e||typeof e!='object'||!['m','loot','end','dead'].includes(e.k))return;if((e.k=='m'||e.k=='end')&&r.host!=p.id)return;if(e.k=='end')r.monster=0;cast(r,{t:'ev',id:p.id,e},p)}
+  else if(m.t=='ev'){const e=m.e;if(!e||typeof e!='object'||!['m','loot','end','dead','z','zh','sh'].includes(e.k))return;if((e.k=='m'||e.k=='end'||e.k=='z')&&r.host!=p.id)return;if(e.k=='zh'){const h=r.players.get(r.host);if(h&&h!==p)send(h,{t:'ev',id:p.id,e});return}if(e.k=='end')r.monster=0;cast(r,{t:'ev',id:p.id,e},p)}
   else if(m.t=='pts'){p.pts=Math.max(0,Math.min(1e6,m.n|0));cast(r,{t:'me',p:pub(p)},p)}
   else if(m.t=='tag'){doTag(r,p,r.players.get(m.id))}
-  else if(m.t=='start'){if(m.mode=='otag'&&r.tag){send(p,{t:'start',mode:'otag'});return send(p,tagState(r))}if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(m.mode=='otag')beginTag(r);else if(['run','survive'].includes(m.mode))begin(r,m.mode)}
+  else if(m.t=='start'){if(m.mode=='otag'&&r.tag){send(p,{t:'start',mode:'otag'});return send(p,tagState(r))}if(m.mode=='zomb'&&busy(r,p)&&[...r.players.values()].every(x=>x===p||!inRound(x)||x.mode==9))return send(p,{t:'start',mode:'zomb'});if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(m.mode=='otag')beginTag(r);else if(['run','survive','zomb'].includes(m.mode))begin(r,m.mode)}
   else if(m.t=='vote'){if(!['base','flood'].includes(m.map))return;if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});r.votes.set(p.id,m.map);const cnt={};for(const v of r.votes.values())cnt[v]=(cnt[v]||0)+1;const go=()=>{const s=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);r.timer=null;const c2={};for(const v of r.votes.values())c2[v]=(c2[v]||0)+1;const w=Object.entries(c2).sort((a,b)=>b[1]-a[1])[0];if(w&&!busy(r))begin(r,'versus',w[0])};if(r.votes.size>=r.players.size)go();else{r.ends=r.timer?r.ends:Date.now()+15000;if(!r.timer)r.timer=setTimeout(go,15000);cast(r,{t:'votes',cnt,s:Math.ceil((r.ends-Date.now())/1000)})}}
   else if(m.t=='sig'){const o=r.players.get(m.to);if(o)send(o,{t:'sig',id:p.id,d:m.d})}
   else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({at:Date.now(),about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift()}}});
