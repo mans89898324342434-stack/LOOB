@@ -15,6 +15,7 @@ Run one copy only, because rooms live in that copy's memory. Free hosting may sl
 In the lobby, open the computer, pick MOD, and enter the code. The gold door by the shop opens.
 Inside: player list, go to room, mute, kick, 24 hour ban, reports, announcements and round controls.
 Whoever used the code can press MAKE MOD next to a player, and REMOVE MOD later. Picked mods can mute, kick and ban, but cannot pick others or act on the owner. They stay mods until the server restarts.
+The owner also gets an Owner tab in the spawn menu (Q, or the wrist menu): bring, freeze, gravity, sky, lock the room, coins, fly, speed and invisible. Room rules reset when the owner leaves.
 Five wrong codes in a row mean a 30 second wait, so a longer code is safer.
 The mod tools are on the CONTROLS panel. On a keyboard: B ban hammer, J kick hammer, K kick gun. For the hammers, hold the trigger and swing. Kicked players can come back, banned players cannot for 24 hours. UNDO LAST BAN lets the last person back in.
 Bans need `IP_HEADER` to name the header your host sets with the visitor's address. Check a ban on the live site before relying on it. Restarting the server clears bans and the report list.
