@@ -1016,7 +1016,7 @@ function startBase(id,o={}){if(id=='versus'&&want&&!o.monster)o.solo='me';const 
  const flood=id=='survive'||o.map=='flood';Object.assign(mode,{gold:0,card:false,gem:false,valves:0,t:id=='run'?600:id=='survive'?150:100,wy:flood?.35:-1,meMon:false,monId:o.monster||0,over:0,map:o.map});mode.meMon=id=='versus'&&(o.monster?o.monster==net.id:o.solo=='me');if(mode.meMon&&want){pf.coins-=wantCost();savePf();want=false;net.send({t:'want',on:false})}furMe();player.yaw=-Math.PI/2;
  if(id=='run'){far.slice(0,8).forEach(c=>put('gold',cellP(...c)));put('card',cellP(...far[9]));put('gem',cellP(6,6));toast('Get 5 gold and the keycard. Stay quiet')}
  if(id=='survive'){far.slice(0,2).forEach(c=>put('valve',cellP(...c)));toast('Turn 2 valves, then reach the exit')}
- if(id=='versus')toast(mode.meMon?'You are '+(FURS[myFur()][0]=='BTM'?'BTM':'the '+FURS[myFur()][0])+'. Get them all':o.monster||o.solo=='ai'?'Something is in here with you':'Hide');
+ if(id=='versus')toast(mode.meMon?'YOU ARE THE MONSTER':o.monster||o.solo=='ai'?'Something is in here with you':'Hide');
  if(mode.meMon)setHead(cellP(11,11).setY(1.6));else setHead(cellP(...(id=='versus'?cs[(o.ids?.indexOf(net.id)||0)%cs.length]:[1,1])).setY(1.6));
  const mon=(k,c)=>{const n=spawn(k,cellP(...c),1);n.brain=1;n.remote=!net.isHost();n.id='m'+k;return n};
  if(id=='run')mon(R()<.5?'hunter':'btm',[7,9]);if(id=='versus'){if(o.monster){}else if(o.solo=='me')cs.filter(([c,r])=>c+r<17).slice(0,6).forEach(c=>{const n=spawn('dummy',cellP(...c),1);n.brain=2});else if(!flood)mon(R()<.5?'hunter':'btm',[11,11])}
@@ -1058,7 +1058,7 @@ function upBase(dt){player.air2-=dt;if(mode.over){if((mode.over-=dt)<=0)start('l
   if(mode.id=='versus'&&!mode.monId&&mode.meMon&&!npcs.some(n=>n.brain==2&&!n.dead))return hostEnd(true,'You got them all');
   if(mode.id!='versus'||mode.monId){const alive=(!player.ghost&&!player.dead&&!mode.meMon?1:0)+[...peers.values()].filter(o=>o.here&&!(o.flag&3)).length;if(player.air2<3&&!alive)return hostEnd(false,mode.id=='versus'?'The monster wins':'Nobody made it out')}
   if(mode.t<=0)return hostEnd(mode.id=='versus'&&!(mode.meMon&&!mode.monId),mode.id=='versus'?'Time is up':'Out of time')}
- mode.clock=clockS()+'\n'+(mode.id=='run'?(ready?'GET TO THE EXIT':`GOLD ${mode.gold}/5  ${mode.gem?'DIAMOND':mode.card?'KEYCARD':'NO KEY'}`):mode.id=='survive'?(ready?'GET TO THE EXIT':`VALVES ${mode.valves}/2`):mode.meMon?'GET THEM ALL':'STAY ALIVE');mode.info=player.ghost?'You are out. Watching':'Noise '+(player.noise>11?'LOUD':player.noise>5?'medium':'quiet')}
+ mode.clock=clockS()+'\n'+(mode.id=='run'?(ready?'GET TO THE EXIT':`GOLD ${mode.gold}/5  ${mode.gem?'DIAMOND':mode.card?'KEYCARD':'NO KEY'}`):mode.id=='survive'?(ready?'GET TO THE EXIT':`VALVES ${mode.valves}/2`):mode.meMon?'YOU ARE THE MONSTER':'STAY ALIVE');mode.info=player.ghost?'You are out. Watching':'Noise '+(player.noise>11?'LOUD':player.noise>5?'medium':'quiet')}
 const K_D=n=>KINDS[n.kind].dmg*.8;
 // jumpscare: its face lunges at you out of the dark. Can be switched off in settings
 const scM=new T.Mesh(undefined,new T.MeshLambertMaterial({map:apeT,vertexColors:true,emissive:0x2a2420,fog:false})),scL=new T.PointLight(0xffd8b0,0,3,1);scM.visible=false;scM.frustumCulled=false;scM.renderOrder=50;camera.add(scM,scL);scL.position.set(0,.35,-.1);let scT=0,scC=0;
