@@ -79,7 +79,7 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(!r)return;
   else if(m.t=='me'){look(p,m);cast(r,{t:'me',p:pub(p)},p)}
   else if(m.t=='p'){if(Array.isArray(m.d)&&m.d.length==14&&m.d.every(Number.isFinite)){p.mode=m.d[13];p.pos=m.d;p.seen=Date.now();cast(r,{t:'p',id:p.id,d:m.d},p)}}
-  else if(m.t=='ev'){const e=m.e;if(!e||typeof e!='object'||!['m','loot','end','dead','z','zh','sh'].includes(e.k))return;if((e.k=='m'||e.k=='end'||e.k=='z')&&r.host!=p.id)return;if(e.k=='zh'){const h=r.players.get(r.host);if(h&&h!==p)send(h,{t:'ev',id:p.id,e});return}if(e.k=='end')r.monster=0;cast(r,{t:'ev',id:p.id,e},p)}
+  else if(m.t=='ev'){const e=m.e;if(!e||typeof e!='object'||!['m','loot','end','dead','z','zh','sh','grab','rip','free'].includes(e.k))return;if(e.k=='grab'||e.k=='rip'){const o=r.players.get(e.to);if(!r.monster||r.monster!=p.id||!o||o===p||!p.pos||!o.pos||Math.hypot(p.pos[0]-o.pos[0],p.pos[1]-o.pos[1],p.pos[2]-o.pos[2])>7)return}if((e.k=='m'||e.k=='end'||e.k=='z')&&r.host!=p.id)return;if(e.k=='zh'){const h=r.players.get(r.host);if(h&&h!==p)send(h,{t:'ev',id:p.id,e});return}if(e.k=='end')r.monster=0;cast(r,{t:'ev',id:p.id,e},p)}
   else if(m.t=='pts'){p.pts=Math.max(0,Math.min(1e6,m.n|0));cast(r,{t:'me',p:pub(p)},p)}
   else if(m.t=='tag'){doTag(r,p,r.players.get(m.id))}
   else if(m.t=='start'){if(m.mode=='otag'&&r.tag){send(p,{t:'start',mode:'otag'});return send(p,tagState(r))}if(m.mode=='zomb'&&busy(r,p)&&[...r.players.values()].every(x=>x===p||!inRound(x)||x.mode==9))return send(p,{t:'start',mode:'zomb'});if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(m.mode=='otag')beginTag(r);else if(['run','survive','zomb'].includes(m.mode))begin(r,m.mode)}
