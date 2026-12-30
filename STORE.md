@@ -16,7 +16,7 @@ In the lobby, open the computer, pick MOD, and enter the code. The gold door by 
 Inside: player list, go to room, mute, kick, 24 hour ban, reports, announcements and round controls.
 Whoever used the code can press MAKE MOD next to a player, and REMOVE MOD later. Picked mods can mute, kick and ban, but cannot pick others or act on the owner. They stay mods until the server restarts.
 Five wrong codes in a row mean a 30 second wait, so a longer code is safer.
-The ban hammer is on the CONTROLS panel, or press B on a keyboard: hold the trigger and swing. UNDO LAST BAN lets the last person back in.
+The mod tools are on the CONTROLS panel. On a keyboard: B ban hammer, J kick hammer, K kick gun. For the hammers, hold the trigger and swing. Kicked players can come back, banned players cannot for 24 hours. UNDO LAST BAN lets the last person back in.
 Bans need `IP_HEADER` to name the header your host sets with the visitor's address. Check a ban on the live site before relying on it. Restarting the server clears bans and the report list.
 
 ## 3. Build the app
