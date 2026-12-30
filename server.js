@@ -8,8 +8,8 @@ const hash=s=>createHash('sha256').update(s).digest(),flat=s=>s.toUpperCase().re
 // CONTACT_EMAIL is shown on the privacy page.
 const MAIL=/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL||'')?process.env.CONTACT_EMAIL:null;
 const SAY=['Be nice to each other','Server restarts soon','Event starting now'];
-const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
-const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
+const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg'};
+const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
 const server=http.createServer((q,r)=>{let u;try{u=decodeURIComponent(new URL(q.url,'http://x').pathname)}catch{r.writeHead(400);return r.end()}
  if(u=='/status'){r.writeHead(200,{'content-type':'application/json'});return r.end(JSON.stringify({online:all.size,rooms:rooms.size}))}
  let f=PUBLIC[u];const lib=u.match(/^\/lib\/(three|cannon-es)\/((?:[\w-]+\/)*[\w.-]+\.js)$/);if(lib&&!u.includes('..'))f='node_modules/'+lib[1]+'/'+lib[2];
@@ -17,7 +17,7 @@ const server=http.createServer((q,r)=>{let u;try{u=decodeURIComponent(new URL(q.
  fs.readFile(path.join(dir,f),(e,b)=>{if(e){r.writeHead(404);return r.end()}
   if(f=='index.html')b=b.toString().replaceAll('https://cdn.jsdelivr.net/npm/three@0.170.0/','/lib/three/').replaceAll('https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/','/lib/cannon-es/');
   if(f=='privacy.html')b=b.toString().replace('<!--CONTACT-->',MAIL?`Email <a href="mailto:${MAIL}">${MAIL}</a>`:'Contact details are being set up.');
-  r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream','cache-control':lib?'max-age=86400':'no-cache'});r.end(b)})});
+  r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream','cache-control':lib||f=='sounds.mp3'?'max-age=86400':'no-cache'});r.end(b)})});
 const all=new Map(),rooms=new Map();let nid=1,lastBan=[];
 // p.mod is 2 for whoever used the code and 1 for a player they picked. Picked moderators keep a random pass until the server restarts
 const passes=new Set();

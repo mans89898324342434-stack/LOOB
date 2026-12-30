@@ -10,3 +10,9 @@ Then open http://localhost:8080. See [STORE.md](STORE.md) for hosting, the mod r
 ## Credits
 
 The player model is based on [Chaotic Chimps Player Model](https://sketchfab.com/3d-models/chaotic-chimps-player-model-1b044630a228441b9f340321b18dc514) by [FlexoFrogVR](https://sketchfab.com/FlexoFrogVR), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was split into parts and recoloured, and the monsters are the same model with new faces drawn for the game. Keep this credit wherever the model is used.
+
+Sounds, in `sounds.mp3`, trimmed, levelled and mixed for the game:
+
+- "[Oculus Audio Pack 01](https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/)" by Oculus VR, LLC, licensed under CC BY 4.0. Files renamed to the UCS naming convention; OGG previews transcoded from the original WAVs. Keep this credit.
+- Guns: [Free Firearm Sound Library](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary), CC0.
+- Explosions: Kenney Sci-fi Sounds, CC0. Ape and creature voices: 80 CC0 creature SFX from OpenGameArt, CC0.
