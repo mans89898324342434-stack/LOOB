@@ -28,6 +28,7 @@ Build mode: on a computer the owner presses P to place and move pieces while peo
 ## 3. Build the app
 The package name is `com.loobvr.app` and cannot change after release. `assetlinks.json` holds the signing key's fingerprint, which is meant to be public. The key and its password are not in this repository; keep them safe, because every update needs them.
 The app enters VR by itself when it opens. Store uploads need target API level 34 and a v2 signature.
+Microphone: `enableMicrophone` alone is not enough. The app also needs the `com.meta.androidbrowserhelper:horizonpermissions` library, its `PermissionRequestExtraCommandHandler` registered in `DelegationService`, and that service switched on (`enableNotification` true in `build.gradle`). Without them the headset never asks.
 Build with Meta Quest Bubblewrap in immersive mode, using `https://YOUR-ADDRESS/manifest.webmanifest`. The APK is tied to that address.
 
 ## 4. Test on a headset
