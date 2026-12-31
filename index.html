@@ -1,5 +1,21 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en"><head>
+<script>
+// lets another version of the game take over while the headset stays in VR. The session is kept and handed to the next page, everything else of the last page is shut down
+if(!window.XSW){const W=window,reg=[],X={ses:null,gen:0,taken:false,gls:[],L:[],fetch:W.fetch.bind(W)};W.XSW=X;
+ const own=(n,stop)=>{const C=W[n];if(C)W[n]=class extends C{constructor(...a){super(...a);reg.push(()=>stop(this))}}};own('AudioContext',a=>a.close());own('WebSocket',w=>{w.onclose=w.onerror=w.onmessage=null;w.close()});own('RTCPeerConnection',p=>p.close());own('Worker',w=>w.terminate());
+ const gc=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){const c=gc.call(this,t,...a);if(c&&/webgl/.test(t)&&!X.gls.includes(c))X.gls.push(c);return c};
+ const pl=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){reg.push(()=>this.pause());return pl.call(this)};
+ const md=navigator.mediaDevices,gu=md&&md.getUserMedia;if(gu)md.getUserMedia=c=>gu.call(md,c).then(m=>{reg.push(()=>m.getTracks().forEach(t=>t.stop()));return m});
+ const adopt=z=>{X.taken=true;const my=X.gen;if(!X.raw)X.raw={on:z.addEventListener,off:z.removeEventListener,raf:z.requestAnimationFrame,rs:z.updateRenderState};const R=X.raw;X.L=[];
+  z.addEventListener=(t,f,o)=>{X.L.push([t,f,o]);R.on.call(z,t,f,o)};z.requestAnimationFrame=f=>R.raf.call(z,(t,e)=>{if(X.gen===my)f(t,e)});
+  z.updateRenderState=o=>{const v=R.rs.call(z,o);if(X.old&&(o.layers||o.baseLayer)){const L=X.old;X.old=null;setTimeout(()=>L.forEach(c=>{try{c.getExtension('WEBGL_lose_context').loseContext()}catch(e){}}),400)}return v};return z};
+ const P=W.XRSystem&&XRSystem.prototype||navigator.xr&&Object.getPrototypeOf(navigator.xr),rq=P&&P.requestSession;if(rq)P.requestSession=function(m,o){if(X.ses)return Promise.resolve(adopt(X.ses));return rq.call(this,m,o).then(z=>{X.ses=z;X.raw=null;z.addEventListener('end',()=>{X.ses=null;X.raw=null});return adopt(z)})};
+ X.swap=html=>{const z=X.ses;X.gen++;X.taken=false;for(const[t,f,o]of X.L)try{X.raw.off.call(z,t,f,o)}catch(e){}X.L=[];const top=setTimeout(()=>{},0);for(let i=1;i<=top;i++)clearTimeout(i);for(const f of reg.splice(0))try{Promise.resolve(f()).catch(()=>{})}catch(e){}X.old=X.gls.splice(0);if(W.unshim)W.unshim();
+  document.open();document.write(html);document.close();let n=0;const go=setInterval(()=>{const b=document.getElementById('vr');if(X.taken||!X.ses||++n>400){clearInterval(go);return}if(b&&!b.disabled)b.click()},150)};
+ X.go=u=>X.fetch(u,{cache:'no-cache'}).then(r=>r.ok?r.text():Promise.reject(new Error('status '+r.status))).then(X.swap)}
+</script>
+<meta charset="utf-8">
 <title>LOOB Runners VR</title>
 <meta name="claude:search" content="A 3D VR sandbox game where you play a gorilla that runs, climbs and leaps by pushing off surfaces with its arms, in the style of Gorilla Tag. Fuzzy legless apes with long arms and name tags, plus zombie apes, weapons, traps and props, with cartoon gore and ragdolls. A walk-in lobby has modes, a shop, quests and rooms; there is an abandoned base to rob, a flooded one with a shark, plus sandbox, horde, tag and hunt. Plays in a VR headset browser, with keyboard and mouse, or by touch. Bright jungle look.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2457,7 +2473,7 @@ function tmLoad(){if(TM.L||TM.busy)return;TM.busy=1;fetch('updates.json').then(r
 // one press is enough: it counts down, and another press stops it
 function tmStop(){if(!TM.to)return false;clearInterval(TM.to);TM.to=0;TM.e=null;toast('Stopped. You stay here');S.zap(null);panels.forEach(p=>p.key='');tmTab();return true}
 function tmGo(e){if(tmStop())return;if(!/^https?:$/.test(location.protocol)){toast('Only works online');return}TM.e=e;TM.c=3;const tick=()=>{if(TM.c>0){toast('GOING TO '+e.t.toUpperCase()+' IN '+TM.c);smp('pop',null,1,.6+.2*(3-TM.c));TM.c--;panels.forEach(p=>p.key='');return}clearInterval(TM.to);TM.to=0;tmFly(e)};TM.to=setInterval(tick,900);tick();tmTab()}
-function tmFly(e){save();savePf();smp('woosh',null,1,.5);let done=0;const go1=()=>{if(done)return;done=1;location.href='/old/'+e.id+'/'},S1=xr()&&renderer.xr.getSession();if(S1){safe(()=>S1.end().catch(()=>{}).then(()=>setTimeout(go1,150)));setTimeout(go1,1500)}else{safe(()=>document.exitPointerLock());setTimeout(go1,250)}}
+function tmFly(e){save();savePf();smp('woosh',null,1,.5);const u='/old/'+e.id+'/';if(xr()&&window.XSW?.ses){toast('LOADING... TO COME BACK: PUSH BOTH STICKS IN');recStop();TM.e=null;setTimeout(()=>XSW.go(u).catch(()=>{toast('That did not load. Try again');panels.forEach(p=>p.key='')}),1100);return}safe(()=>document.exitPointerLock());setTimeout(()=>{location.href=u},250)}
 function tmTab(){MENU['Time machine']=TM.L?[{l:'Old updates are offline',stay:1,a:()=>toast('You play alone, and nothing is saved there')},...TM.L.map(e=>({l:()=>TM.e==e?'STOP: going in '+TM.c:e.d+': '+e.t,stay:1,a:()=>tmGo(e)}))]:[{l:()=>TM.busy==2?'Only works online':'Load the list',stay:1,a:()=>tmLoad()}];if(menuOn&&tab=='Time machine')drawMenu()}
 tmTab();
 {const x=-6.98,z=LZ+6.02,ry=2.356,c0=cells;cells=cellsF;const G=[],GL=[],f=(gm,c,y,fx=0,fz=0,t=0,j=.02)=>{const p=V(fx,0,fz).applyAxisAngle(UP,ry);gm.rotateY(ry+t);gm.translate(x+p.x,y,z+p.z);G.push(paint(gm,c,j))},CU=0xb8743a,DK1=0x2a2420,BR=0xd8a83a;
