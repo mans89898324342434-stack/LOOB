@@ -8,7 +8,9 @@ const KEY=/^[A-Z0-9]{4,24}$/.test(process.env.MOD_KEY||'')?process.env.MOD_KEY:n
 const hash=s=>createHash('sha256').update(s).digest(),flat=s=>s.toUpperCase().replace(/0/g,'O').replace(/[1L]/g,'I').replace(/5/g,'S'),bans=new Map(),tries=new Map(),reports=[];
 // CONTACT_EMAIL is shown on the privacy page.
 const MAIL=/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL||'')?process.env.CONTACT_EMAIL:null;
-const SAY=['Be nice to each other','Server restarts soon','Event starting now'];
+const SAY=['Be nice to each other','Server restarts soon','Event starting now','No hacking please','Follow the rules or you get kicked','MM starts soon, go to the lobby','Mods are watching','Thanks for playing LOOB Runners','Join our Discord'];
+// what mods did, newest last. Only mods can read it
+const modLog=[],logM=(p,w)=>{modLog.push({at:Date.now(),by:p.name,w});if(modLog.length>40)modLog.shift()},MDO={warn:'warned',frz:'froze',pull:'brought over',jump:'launched',home:'sent home'};
 const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg','.mp4':'video/mp4'};
 const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/music-lob.mp3':'music-lob.mp3','/music-mall.mp3':'music-mall.mp3','/trailer.mp4':'trailer.mp4','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
 // the lobby TV: one video at a time, for everybody. It is only kept in memory. Mods and up can put one on, and the owner can let everyone.
@@ -138,7 +140,7 @@ function ownDo(p,m){const r=p.room;if(!r)return;const u=r.rule||(r.rule={g:0,s:-
  if(m.a=='gift'){const t=Date.now();if(t-(r.gift||0)<60000)return send(p,{t:'say',m:'Wait a minute between gifts'});r.gift=t;for(const x of r.players.values())x.gifts=(x.gifts||0)+80;cast(r,{t:'gift',n:50})}}
 const rk=p=>p.main?4:p.mod==2?p.co?2:3:p.mod?1:0;
 function modDo(p,m){const o=all.get(m.id);
- if(m.a=='list')return send(p,{t:'mods',online:all.size,players:[...all.values()].filter(x=>x!==p&&x.room).slice(0,40).map(x=>({id:x.id,name:x.name,room:x.room.code,hush:!!x.hush,mod:rk(x)})),reports:reports.slice(-10).reverse()});
+ if(m.a=='list')return send(p,{t:'mods',online:all.size,players:[...all.values()].filter(x=>x!==p&&x.room).slice(0,40).map(x=>({id:x.id,name:x.name,room:x.room.code,hush:!!x.hush,mod:rk(x)})),reports:reports.slice(-10).reverse(),log:modLog.slice(-9).reverse().map(e=>({by:e.by,w:e.w,m:Math.floor((Date.now()-e.at)/60000)}))});
  if(m.a=='say'&&SAY[m.id])for(const x of all.values())send(x,{t:'say',m:SAY[m.id]});
  if(m.a=='stop'&&m.y!==1)return;const who=(p.ht?'A moderator':p.name)+' stopped the round';
  if(m.a=='stop'&&p.room?.pvp)endPvp(p.room,who);else if(m.a=='stop'&&p.room?.mm)endMM(p.room,who,'');else if(m.a=='stop'&&p.room?.tag)endTag(p.room,who,[]);else if(m.a=='stop'&&p.room){p.room.monster=0;const e={t:'ev',id:0,e:{k:'end',win:0,msg:who}};cast(p.room,e)}
@@ -153,10 +155,13 @@ function modDo(p,m){const o=all.get(m.id);
   for(const x of all.values())if(!x.mod&&x.room&&banLeft(x)){leave(x);banned(x)}return}
  if(m.a=='unban'){if(p.mod!=2&&!p.adm)return send(p,{t:'say',m:'Only admins and owners can do that'});let i=lastBan.length-1;if(p.mod!=2)while(i>=0&&lastBan[i].o)i--;const b=i>=0?lastBan.splice(i,1)[0]:null;if(b)unban(p,b.k);return send(p,{t:'say',m:b?b.name+' can come back':'Nobody to unban'})}
  if(!o||rk(o)>=rk(p))return;
+ if(m.a=='do'){const t=Date.now();if(!Object.hasOwn(MDO,m.k)||t-(p.dt||0)<400)return;p.dt=t;if(!o.room||o.room!==p.room&&m.k!='warn')return send(p,{t:'say',m:'They are not in your room'});if(m.k=='pull'&&!p.pos)return;o.free=t+4000;send(o,{t:'mdo',k:m.k,p:m.k=='pull'?p.pos.slice(0,3):undefined,m:m.k=='pull'?p.pos[13]:undefined});logM(p,MDO[m.k]+' '+o.name);send(p,{t:'say',m:'You '+MDO[m.k]+' '+o.name});return modDo(p,{a:'list'})}
+ if(m.a=='hush'||m.a=='kick'||(m.a=='promote'||m.a=='demote')&&p.mod==2)logM(p,{hush:m.on?'muted ':'unmuted ',kick:'kicked ',promote:'made a mod: ',demote:'took mod from '}[m.a]+o.name);
  if(m.a=='promote'&&p.mod==2&&o.mod)return send(p,{t:'say',m:o.name+' is already '+(o.adm?'an admin':'a mod')+', tag hidden'});if((m.a=='promote'||m.a=='demote')&&p.mod==2){if(m.a=='promote'&&!o.mod){const pd=o.dev||'x0'+randomBytes(10).toString('hex');o.mod=1;o.pass=mkPass(pd);send(p,{t:'saved',d:pd,name:o.name});if(o.hush){o.hush=false;send(o,{t:'hush',on:false})}send(o,{t:'modok',lv:1,pass:o.pass})}
   else if(m.a=='demote'&&o.mod){const pd=(o.pass||'').split('.')[0]||o.dev||'';takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()});o.mod=0;o.adm=0;o.main=0;o.co=0;o.pass=null;send(o,{t:'modgone'})}if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
  if(m.a=='hush'){if(m.on&&tv?.by==o.id)tvStop();o.hush=!!m.on;send(o,{t:'hush',on:o.hush});if(o.room)cast(o.room,{t:'me',p:pub(o)},o)}
  if(m.a=='ban'&&p.mod!=2&&!p.adm){if(m.g!==1)return send(p,{t:'say',m:'Mods can ban with the ban gun only'});for(const x of all.values())if(x.mod==2)send(x,{t:'say',m:p.name+' banned '+o.name+' for 1 hour'})}
+ if(m.a=='ban')logM(p,'banned '+o.name+' for '+banFor(p,m)[1]);
  if(m.a=='kick'||m.a=='ban'){if(o.pass&&m.a=='ban'){const pd=o.pass.split('.')[0];takeBack(pd);send(p,{t:'unsaved',d:pd,at:Date.now()})}if(m.a=='ban'&&banKey(o)){const at=Date.now(),u=at+banFor(p,m)[0],k=banKey(o);bans.set(k,Math.max(bans.get(k)||0,u));if(o.dev){send(o,{t:'nban',b:u+'.'+at+'.'+bSig(o.dev,u,at)});for(const x of all.values())if(x.mod==2)send(x,{t:'bsv',b:[k,u,at,o.name]})}lastBan.push({k,name:o.name,o:p.mod==2?1:0});if(lastBan.length>20)lastBan.shift()}if(m.h&&o.room)cast(o.room,{t:'bonk',id:o.id,k:m.a},o);send(o,{t:'err',m:m.a=='ban'?'You are banned for '+banFor(p,m)[1]:'A moderator kicked you'});if(tv?.by==o.id)tvStop();leave(o);o.ws.close(4001)}
  modDo(p,{a:'list'})}
 wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.headers['x-forwarded-for'],ip=IPH?(String(q.headers[IPH]||'').trim()||null):xf?null:q.socket.remoteAddress;const p={ip,mod:false,hush:false,ws,id:nid++,name:'RUNNER',fur:0,hat:null,pts:0,room:null,n:0,alive:true};all.set(p.id,p);ws.on('pong',()=>p.alive=true);ws.on('error',()=>{});
