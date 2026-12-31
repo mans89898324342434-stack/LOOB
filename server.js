@@ -9,8 +9,8 @@ const hash=s=>createHash('sha256').update(s).digest(),flat=s=>s.toUpperCase().re
 // CONTACT_EMAIL is shown on the privacy page.
 const MAIL=/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL||'')?process.env.CONTACT_EMAIL:null;
 const SAY=['Be nice to each other','Server restarts soon','Event starting now'];
-const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg'};
-const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/music-lob.mp3':'music-lob.mp3','/music-mall.mp3':'music-mall.mp3','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
+const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg','.mp4':'video/mp4'};
+const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/music-lob.mp3':'music-lob.mp3','/music-mall.mp3':'music-mall.mp3','/trailer.mp4':'trailer.mp4','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
 // the lobby TV: one video at a time, for everybody. It is only kept in memory. Mods and up can put one on, and the owner can let everyone.
 // Sending needs a ticket that works once, which the game asks for over its socket
 const TVMAX=40*1048576,TVT=36e5;let tv=null,tvAll=0,tvBusy=0;const tvTk=new Map();
@@ -31,7 +31,7 @@ const server=http.createServer((q,r)=>{let u,U;try{U=new URL(q.url,'http://x');u
  fs.readFile(path.join(dir,f),(e,b)=>{if(e){r.writeHead(404);return r.end()}
   if(f=='index.html')b=b.toString().replaceAll('https://cdn.jsdelivr.net/npm/three@0.170.0/','/lib/three/').replaceAll('https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/','/lib/cannon-es/');
   if(f=='privacy.html')b=b.toString().replace('<!--CONTACT-->',MAIL?`Email <a href="mailto:${MAIL}">${MAIL}</a>`:'Contact details are being set up.');
-  r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream','cache-control':lib||f.endsWith('.mp3')?'max-age=86400':'no-cache'});r.end(b)})});
+  r.writeHead(200,{'content-type':TYPES[path.extname(f)]||'application/octet-stream','cache-control':lib||/\.mp[34]$/.test(f)?'max-age=86400':'no-cache'});r.end(b)})});
 // a ban is for one device, not for everybody on the same wifi. Old games that send no device number fall back to the address. Mods and the owner are never kept out
 const banKey=p=>p.dev?'d'+p.dev:p.ip?'i'+p.ip:null,banLeft=p=>{const k=banKey(p);return p.mod||!k?0:Math.max(0,(bans.get(k)||0)-Date.now())};
 // Admins ban for an hour, owners choose, up to 30 days. There is no database, so a ban also lives as a signed note on the banned device and in the owner's browser, and both survive a restart

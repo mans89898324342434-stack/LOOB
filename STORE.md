@@ -52,3 +52,5 @@ Upload to the ALPHA channel first, then fill in the store page, content rating, 
 
 ## The lobby TV
 Mods, admins and owners can put one of their recorded videos on the TV by the shop, at most 40 MB. Everybody online sees it. STOP takes it off, and owners can press STAFF ONLY to let everyone use it. Kicking, banning or muting somebody also stops their video. Each showing downloads the video once per player, which counts towards the host's monthly bandwidth.
+
+`trailer.mp4` plays on the lobby TV when nobody is showing a video. Replace the file to change it, and keep it under about 6 MB because every visitor downloads it.
