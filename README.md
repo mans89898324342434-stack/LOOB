@@ -17,3 +17,7 @@ Sounds, in `sounds.mp3`, trimmed, levelled and mixed for the game:
 - Guns: [Free Firearm Sound Library](https://github.com/buddingmonkey/FreeFirearmsSFXLibrary), CC0.
 - Explosions: Kenney Sci-fi Sounds, CC0. Ape and creature voices: 80 CC0 creature SFX from OpenGameArt, CC0.
 - Music: "Poor, But Happy" and "New Shoes" by HoliznaCC0, CC0.
+
+## LOOBY and ideas
+
+The lobby robot answers from a list inside the game, so he costs nothing to run. Ideas go to whoever used `OWNER_KEY` (the main owner) and are saved in that person's game. Optional: set `IDEA_WEBHOOK` on Render to a Discord webhook address to also get every idea in a Discord channel. Keep that address secret.
