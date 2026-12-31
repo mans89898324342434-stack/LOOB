@@ -57,3 +57,7 @@ Mods, admins and owners can put one of their recorded videos on the TV by the sh
 
 ## Anti-cheat
 The server watches for moving too fast in rounds, being outside the map, arms that are too long, impossible scores, flooding, winning a round at once, and one device joining many times. Four strikes in a minute mean a kick, and a second kick within half an hour is a 10 minute ban. Owners and admins are exempt, staff get an alert, and owners can turn it off in the Owner menu until the next restart. Coins and items are kept in the player's own browser with a check mark against editing. That stops easy cheats, not somebody who changes the game's code: real protection for coins would need accounts and a database.
+
+## Body tracking
+
+The game asks for the optional WebXR feature `body-tracking` when VR starts. The headset may ask the player to allow it. If they say no, or the headset does not have it, the game guesses from head and hands. If the store form asks which data the app uses, body movement is one of them. `privacy.html` describes it.
