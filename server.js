@@ -11,8 +11,8 @@ const MAIL=/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL||'')?pr
 const SAY=['Be nice to each other','Server restarts soon','Event starting now','No hacking please','Follow the rules or you get kicked','MM starts soon, go to the lobby','Mods are watching','Thanks for playing LOOB Runners','Join our Discord'];
 // what mods did, newest last. Only mods can read it
 const modLog=[],logM=(p,w)=>{modLog.push({at:Date.now(),by:p.name,w});if(modLog.length>40)modLog.shift()},MDO={warn:'warned',frz:'froze',pull:'brought over',jump:'launched',home:'sent home'};
-const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg','.mp4':'video/mp4'};
-const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/music-lob.mp3':'music-lob.mp3','/music-mall.mp3':'music-mall.mp3','/trailer.mp4':'trailer.mp4','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
+const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg','.mp4':'video/mp4','.bin':'application/octet-stream'};
+const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/looby.bin':'looby.bin','/music-lob.mp3':'music-lob.mp3','/music-mall.mp3':'music-mall.mp3','/trailer.mp4':'trailer.mp4','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
 // the lobby TV: one video at a time, for everybody. It is only kept in memory. Mods and up can put one on, and the owner can let everyone.
 // Sending needs a ticket that works once, which the game asks for over its socket
 const TVMAX=40*1048576,TVT=36e5;let tv=null,tvAll=0,tvBusy=0;const tvTk=new Map();
