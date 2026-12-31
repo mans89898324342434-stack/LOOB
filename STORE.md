@@ -54,3 +54,6 @@ Upload to the ALPHA channel first, then fill in the store page, content rating, 
 Mods, admins and owners can put one of their recorded videos on the TV by the shop, at most 40 MB. Everybody online sees it. STOP takes it off, and owners can press STAFF ONLY to let everyone use it. Kicking, banning or muting somebody also stops their video. Each showing downloads the video once per player, which counts towards the host's monthly bandwidth.
 
 `trailer.mp4` plays on the lobby TV when nobody is showing a video. Replace the file to change it, and keep it under about 6 MB because every visitor downloads it.
+
+## Anti-cheat
+The server watches for moving too fast in rounds, being outside the map, arms that are too long, impossible scores, flooding, winning a round at once, and one device joining many times. Four strikes in a minute mean a kick, and a second kick within half an hour is a 10 minute ban. Owners and admins are exempt, staff get an alert, and owners can turn it off in the Owner menu until the next restart. Coins and items are kept in the player's own browser with a check mark against editing. That stops easy cheats, not somebody who changes the game's code: real protection for coins would need accounts and a database.
