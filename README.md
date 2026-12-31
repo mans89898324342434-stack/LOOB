@@ -23,3 +23,5 @@ Sounds, in `sounds.mp3`, trimmed, levelled and mixed for the game:
 The lobby robot answers from a list inside the game, so he costs nothing to run. Ideas go to whoever used `OWNER_KEY` (the main owner) and are saved in that person's game. Optional: set `IDEA_WEBHOOK` on Render to a Discord webhook address to also get every idea in a Discord channel. Keep that address secret.
 
 LOOBY's voice (`looby.bin`) was made with SVOX Pico (Apache License 2.0) and changed to sound like a robot.
+
+LOOBY understands speech with [vosk-browser](https://github.com/ccoreilly/vosk-browser) (`vosk.js`) and the model vosk-model-small-en-us-0.15 by Alpha Cephei (`looby-ears.tgz`), both Apache License 2.0. They run on the player's device.

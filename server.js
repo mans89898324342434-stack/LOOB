@@ -11,8 +11,8 @@ const MAIL=/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL||'')?pr
 const SAY=['Be nice to each other','Server restarts soon','Event starting now','No hacking please','Follow the rules or you get kicked','MM starts soon, go to the lobby','Mods are watching','Thanks for playing LOOB Runners','Join our Discord'];
 // what mods did, newest last. Only mods can read it
 const modLog=[],logM=(p,w)=>{modLog.push({at:Date.now(),by:p.name,w});if(modLog.length>40)modLog.shift()},MDO={warn:'warned',frz:'froze',pull:'brought over',jump:'launched',home:'sent home'};
-const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg','.mp4':'video/mp4','.bin':'application/octet-stream'};
-const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/looby.bin':'looby.bin','/music-lob.mp3':'music-lob.mp3','/music-mall.mp3':'music-mall.mp3','/trailer.mp4':'trailer.mp4','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
+const TYPES={'.js':'text/javascript','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json','.mp3':'audio/mpeg','.mp4':'video/mp4','.bin':'application/octet-stream','.tgz':'application/gzip'};
+const PUBLIC={'/':'index.html','/index.html':'index.html','/privacy':'privacy.html','/privacy.html':'privacy.html','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/sounds.mp3':'sounds.mp3','/looby.bin':'looby.bin','/vosk.js':'vosk.js','/looby-ears.tgz':'looby-ears.tgz','/music-lob.mp3':'music-lob.mp3','/music-mall.mp3':'music-mall.mp3','/trailer.mp4':'trailer.mp4','/icon-512.png':'icon-512.png','/.well-known/assetlinks.json':'assetlinks.json'};
 // the lobby TV: one video at a time, for everybody. It is only kept in memory. Mods and up can put one on, and the owner can let everyone.
 // Sending needs a ticket that works once, which the game asks for over its socket
 const TVMAX=40*1048576,TVT=36e5;let tv=null,tvAll=0,tvBusy=0;const tvTk=new Map();
@@ -28,7 +28,7 @@ const server=http.createServer((q,r)=>{let u,U;try{U=new URL(q.url,'http://x');u
  if(u=='/tv'&&q.method=='POST')return tvPut(q,r,U.searchParams.get('k')||'');
  if(u.startsWith('/tv/')){if(!tv||u!='/tv/'+tv.id){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':tv.type,'content-length':tv.buf.length,'cache-control':'no-store','x-content-type-options':'nosniff','content-disposition':'inline'});return r.end(tv.buf)}
  if(u=='/status'){r.writeHead(200,{'content-type':'application/json'});return r.end(JSON.stringify({online:all.size,rooms:rooms.size}))}
- let f=PUBLIC[u];const lib=u.match(/^\/lib\/(three|cannon-es)\/((?:[\w-]+\/)*[\w.-]+\.js)$/);if(lib&&!u.includes('..'))f='node_modules/'+lib[1]+'/'+lib[2];
+ let f=PUBLIC[u];if(f==='looby-ears.tgz'||f==='vosk.js'){const full=path.join(path.dirname(fileURLToPath(import.meta.url)),f);return fs.stat(full,(e,st)=>{if(e){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':TYPES[path.extname(f)],'content-length':st.size,'cache-control':'public, max-age=2592000','x-content-type-options':'nosniff'});if(q.method==='HEAD')return r.end();const S1=fs.createReadStream(full);S1.on('error',()=>r.destroy());r.on('close',()=>S1.destroy());S1.pipe(r)})}const lib=u.match(/^\/lib\/(three|cannon-es)\/((?:[\w-]+\/)*[\w.-]+\.js)$/);if(lib&&!u.includes('..'))f='node_modules/'+lib[1]+'/'+lib[2];
  if(!f)return r.writeHead(404),r.end();
  fs.readFile(path.join(dir,f),(e,b)=>{if(e){r.writeHead(404);return r.end()}
   if(f=='index.html')b=b.toString().replaceAll('https://cdn.jsdelivr.net/npm/three@0.170.0/','/lib/three/').replaceAll('https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/','/lib/cannon-es/');
