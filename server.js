@@ -139,7 +139,7 @@ function stepKV(r){const k=r.kv,o=r.players.get(k.id),s=kvState(r);const out=()=
 function join(p,c){let r;if(c){r=rooms.get(c);if(!r)return send(p,{t:'err',m:'No room with that code'});if(kvOut(r,p)&&!p.mod)return send(p,{t:'err',m:'That room voted you out. Try again in '+Math.ceil((r.out.get(kvKey(p))-Date.now())/6e4)+' minutes'});if(r.lock&&p.mod!=2)return send(p,{t:'err',m:'That room is locked'});if(r.players.size>=MAX)return send(p,{t:'err',m:'That room is full'})}
  else r=[...rooms.values()].filter(x=>!x.priv&&!x.lock&&x!==p.room&&(p.mod||!kvOut(x,p))&&x.players.size<MAX).sort((a,b)=>b.players.size-a.players.size)[0];
  if(r&&r===p.room)return;leave(p);if(!r){r={code:code(),players:new Map(),host:p.id,votes:new Map(),priv:false};rooms.set(r.code,r)}
- cast(r,{t:'joined',p:pub(p)});r.players.set(p.id,p);p.room=r;p.jt=Date.now();if(p.frs?.size)setImmediate(()=>{frTell(p);send(p,{t:'fr',a:'who',l:frWho(p)})});send(p,{t:'room',code:r.code,omap:r.omap||'',id:p.id,host:r.host,players:[...r.players.values()].map(pub),online:all.size});send(p,ytMsg());if(r.rule)send(p,{t:'rule',...r.rule})}
+ cast(r,{t:'joined',p:pub(p)});r.players.set(p.id,p);p.room=r;p.jt=Date.now();if(p.frs?.size)setImmediate(()=>{frTell(p);send(p,{t:'fr',a:'who',l:frWho(p)})});send(p,{t:'room',code:r.code,omap:r.omap||'',id:p.id,host:r.host,players:[...r.players.values()].map(pub),online:all.size});send(p,ytMsg());if(wm.at&&Date.now()-wm.at<WMLEN-15000)send(p,{t:'wm',at:Date.now()-wm.at,v:wmV()});if(r.rule)send(p,{t:'rule',...r.rule})}
 // the new maps join in when it is midnight in all of America
 const OUT=()=>{const L=['city','forest','beach','snow','yard','castle','swamp','temple'];if(Date.now()>Date.UTC(2027,0,1,10))L.push('fair','canyon');return L[randomInt(L.length)]},INM=()=>['base','school','mine'][randomInt(3)];
 // the players fight back. The server keeps the monster's health
@@ -170,6 +170,12 @@ function stepUfo(r){const s=r.uf,t=Date.now(),L=[...r.players.values()].filter(i
 function doUfo(r,p,m){const s=r.uf,t=Date.now();if(!s||s.over||!inUf(p))return;
  if(m.a=='hit'&&Array.isArray(m.h)){if(t-(p.ufT||0)>1000){p.ufT=t;p.ufB=700}for(const h of m.h.slice(0,12)){if(!Array.isArray(h)||!Number.isFinite(h[1])||h[1]<=0)continue;const d=Math.min(h[1],p.ufB);p.ufB-=d;if(d<=0)break;const u=ufDmg(s,h[0],d);if(u)ufCast(r,{t:'ufk',id:u.id,by:p.id})}}
  else if(m.a=='took'&&t-(p.ufK||0)>4000){p.ufK=t;s.tk++;ufCast(r,{t:'ufa',id:p.id,tk:s.tk});if(s.tk>=UFT)ufEnd(r,0)}}
+// the event WE NEED MORE: the main owner starts it, everybody has one vote, and the votes are counted here
+const wm={at:0,v:new Map(),tm:null},wmV=()=>{const a=[0,0,0,0,0];for(const[i,k]of wm.v)if(all.has(i))a[k]++;return a},wmAll=o=>{for(const p of all.values())if(p.room)send(p,o)},WMLEN=138000;
+function wmDo(p,m){const t=Date.now();if(m.a=='vote'){if(!wm.at||t-wm.at<100000||t-wm.at>126500||![0,1,2,3,4].includes(m.i)||t-(p.wmT||0)<300)return;p.wmT=t;wm.v.set(p.id,m.i);return wmAll({t:'wm',v:wmV()})}
+ if(!p.main)return p.mod?send(p,{t:'say',m:'Only the main owner can do that'}):0;if(t-(p.edT||0)<400)return;p.edT=t;
+ if(m.a=='go'){if(wm.at)return send(p,{t:'say',m:'The event is already going'});wm.at=t;wm.v.clear();wmAll({t:'wm',at:0});logM(p,'WE NEED MORE: started');wm.tm=setTimeout(()=>{const v=wmV();wm.at=0;console.log('WE NEED MORE votes '+v)},WMLEN)}
+ else if(m.a=='stop'){if(!wm.at)return send(p,{t:'say',m:'It is not running'});clearTimeout(wm.tm);wm.at=0;wmAll({t:'wm',off:1});logM(p,'WE NEED MORE: stopped')}}
 // how many people subscribed. The number comes from YouTube itself, and only when the owner put a key (YT_KEY) on the server. Without a key there is no number
 // the day of the server reset. Change it here and in index.html
 const RSA=+process.env.RESET_AT||Date.UTC(2027,0,8,23);
@@ -300,6 +306,7 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='pvp'){doPvp(r,p,m)}
   else if(m.t=='mm'){doMM(r,p,m)}
   else if(m.t=='uf'){doUfo(r,p,m)}
+  else if(m.t=='wm'){wmDo(p,m)}
   else if(m.t=='start'){if(m.mode=='pvp'&&r.pvp&&[...r.players.values()].some(x=>x!==p&&inPvp(x))){send(p,{t:'start',mode:'pvp',map:r.omap,k:r.pvp.kind});return send(p,pvState(r))}if(m.mode=='otag'&&r.tag&&[...r.players.values()].some(x=>x!==p&&inTag(x))){send(p,{t:'start',mode:'otag',map:r.omap});return send(p,tagState(r))}if(m.mode=='zomb'&&busy(r,p)&&[...r.players.values()].every(x=>x===p||!inRound(x)||x.mode==9))return send(p,{t:'start',mode:'zomb',map:r.omap});if(m.mode=='ufo'&&r.uf&&!r.uf.over&&[...r.players.values()].some(x=>x!==p&&inUf(x)))return send(p,{t:'start',mode:'ufo',map:r.omap});if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(m.mode=='ufo')beginUfo(r);else if(m.mode=='mm'){if([...r.players.values()].filter(x=>!isCam(x)).length<2)return send(p,{t:'say',m:'MM needs 2 players. 4 or more is best'});beginMM(r)}else if(m.mode=='otag')beginTag(r);else if(m.mode=='pvp')beginPvp(r,m.k);else if(['run','survive','zomb'].includes(m.mode))begin(r,m.mode)}
   else if(m.t=='vote'){if(!['base','flood','school','mine'].includes(m.map))return;if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});r.votes.set(p.id,m.map);const cnt={};for(const v of r.votes.values())cnt[v]=(cnt[v]||0)+1;const go=()=>{const s=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);r.timer=null;const c2={};for(const v of r.votes.values())c2[v]=(c2[v]||0)+1;const w=Object.entries(c2).sort((a,b)=>b[1]-a[1])[0];if(w&&!busy(r))begin(r,'versus',w[0])};if(r.votes.size>=r.players.size)go();else{r.ends=r.timer?r.ends:Date.now()+15000;if(!r.timer)r.timer=setTimeout(go,15000);cast(r,{t:'votes',cnt,s:Math.ceil((r.ends-Date.now())/1000)})}}
   else if(m.t=='sig'){const o=r.players.get(m.to);if(o)send(o,{t:'sig',id:p.id,d:m.d})}
