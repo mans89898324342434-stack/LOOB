@@ -171,9 +171,11 @@ function doUfo(r,p,m){const s=r.uf,t=Date.now();if(!s||s.over||!inUf(p))return;
  if(m.a=='hit'&&Array.isArray(m.h)){if(t-(p.ufT||0)>1000){p.ufT=t;p.ufB=700}for(const h of m.h.slice(0,12)){if(!Array.isArray(h)||!Number.isFinite(h[1])||h[1]<=0)continue;const d=Math.min(h[1],p.ufB);p.ufB-=d;if(d<=0)break;const u=ufDmg(s,h[0],d);if(u)ufCast(r,{t:'ufk',id:u.id,by:p.id})}}
  else if(m.a=='took'&&t-(p.ufK||0)>4000){p.ufK=t;s.tk++;ufCast(r,{t:'ufa',id:p.id,tk:s.tk});if(s.tk>=UFT)ufEnd(r,0)}}
 // how many people subscribed. The number comes from YouTube itself, and only when the owner put a key (YT_KEY) on the server. Without a key there is no number
+// the day of the server reset. Change it here and in index.html
+const RSA=+process.env.RESET_AT||Date.UTC(2027,0,8,23);
 const YTH=process.env.YT_HANDLE||'@Mrcrow-j8w',yt={n:null,at:0};
 async function ytGet(){if(!process.env.YT_KEY||!all.size||Date.now()-yt.at<240000)return;yt.at=Date.now();try{const q=await fetch((process.env.YT_TEST||'https://www.googleapis.com')+'/youtube/v3/channels?part=statistics&forHandle='+encodeURIComponent(YTH),{headers:{'x-goog-api-key':process.env.YT_KEY},signal:AbortSignal.timeout(8000)}),j=await q.json(),c=j.items?.[0]?.statistics,n=c&&!c.hiddenSubscriberCount?+c.subscriberCount:null;if(!q.ok){console.log('YouTube said no: '+q.status);return}if(n!==yt.n&&(n===null||Number.isFinite(n))){yt.n=n;for(const p of all.values())send(p,ytMsg())}}catch{console.log('YouTube did not answer')}}
-const ytMsg=()=>({t:'yt',n:yt.n});setInterval(ytGet,5000);
+const ytMsg=()=>({t:'yt',n:yt.n,rs:RSA-Date.now()});setInterval(ytGet,5000);
 // murder mystery in the mall: one killer, one sheriff, the rest are innocent
 const inMM=p=>!!p.pos&&p.mode==12&&Date.now()-p.seen<5000&&!isCam(p),MMT=180,mmAlive=r=>[...r.mm.role].filter(([i])=>!r.mm.dead.has(i)&&r.players.has(i));
 const mmState=r=>({t:'mms',left:Math.max(0,(r.mm.end-Date.now())/1000),wait:Math.max(0,(r.mm.grace-Date.now())/1000),n:mmAlive(r).length,all:r.mm.role.size,g:r.mm.gun||null});
