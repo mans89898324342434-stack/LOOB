@@ -68,6 +68,8 @@ function unban(p,k){const at=Date.now();if(k=='*'){unbAll=at;bans.clear();lastBa
 // One odd moment is ignored. Several in a minute mean a kick, and being kicked again soon after means a 10 minute ban. Staff see an alert. Owners can switch it off
 let acOn=1;const AC={strikes:4,win:6e4,run:17,store:90},kicked=new Map();
 const FAIR=p=>!acOn||p.mod==2||p.adm;
+// CHILL GUYS hear it when somebody gets reported, in any room. Never who did it, and not again for the same player within 20 seconds
+function tellChill(o,by,r){const t=Date.now();if(t-(o.rpt||0)<20000)return;o.rpt=t;for(const x of all.values())if(x.chl&&x!==o&&x!==by)send(x,{t:'rpt',n:o.name,here:x.room===r?1:0})}
 function alertStaff(m,no){for(const x of all.values())if(x.mod&&x!==no)send(x,{t:'say',m:'ANTI-CHEAT: '+m})}
 function strike(p,why,w=1){if(FAIR(p)||p.out)return;const t=Date.now(),L=p.stk||(p.stk=[]);while(L.length&&t-L[0]>AC.win)L.shift();for(let i=0;i<w;i++)L.push(t);console.error('anti-cheat: '+why+' '+L.length+'/'+AC.strikes);if(L.length<AC.strikes)return;
  p.out=1;const k=banKey(p),n=k?(kicked.get(k)||[]).filter(x=>t-x<18e5):[];n.push(t);if(k){kicked.set(k,n);if(kicked.size>500)kicked.delete(kicked.keys().next().value)}const ban=n.length>1&&k&&!p.mod;
@@ -278,7 +280,7 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='vote'){if(!['base','flood','school','mine'].includes(m.map))return;if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});r.votes.set(p.id,m.map);const cnt={};for(const v of r.votes.values())cnt[v]=(cnt[v]||0)+1;const go=()=>{const s=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);r.timer=null;const c2={};for(const v of r.votes.values())c2[v]=(c2[v]||0)+1;const w=Object.entries(c2).sort((a,b)=>b[1]-a[1])[0];if(w&&!busy(r))begin(r,'versus',w[0])};if(r.votes.size>=r.players.size)go();else{r.ends=r.timer?r.ends:Date.now()+15000;if(!r.timer)r.timer=setTimeout(go,15000);cast(r,{t:'votes',cnt,s:Math.ceil((r.ends-Date.now())/1000)})}}
   else if(m.t=='sig'){const o=r.players.get(m.to);if(o)send(o,{t:'sig',id:p.id,d:m.d})}
   else if(m.t=='kv'){if(m.a=='start')kvStart(r,p,m.id);else kvVote(r,p,m.v===1)}
-  else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({at:Date.now(),about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift()}}});
+  else if(m.t=='report'){const o=r.players.get(m.id);if(o&&(p.rep=(p.rep||0)+1)<=10){reports.push({at:Date.now(),about:o.name,by:p.name,room:r.code});if(reports.length>50)reports.shift();tellChill(o,p,r)}}});
  ws.on('close',()=>{const F=p.frs?.size?[...all.values()].filter(x=>frBoth(p,x)):[];if(F.length)setImmediate(()=>F.forEach(x=>send(x,{t:'fr',a:'who',l:frWho(x)})));leave(p);all.delete(p.id)})});
 setInterval(()=>{for(const p of all.values())p.n=0;for(const r of rooms.values())fixHost(r)},1000);
 setInterval(()=>{const t=Date.now();if(tv&&t-tv.at>TVT)tvStop();while(reports.length&&t-reports[0].at>2592e6)reports.shift();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e4)tries.delete(k)},6e4);
