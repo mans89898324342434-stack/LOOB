@@ -81,18 +81,7 @@ function moveOk(p,d){const t=Date.now(),o=p.pos,md=d[13],comp=md==1||md==2||md==
  const a=p.mv||(p.mv={b:AC.store,t,md});if(!o||!comp||a.md!=md||o[12]&1||d[12]&1||p.free>t){a.b=AC.store;a.t=t;a.md=md;return true}
  a.b=Math.min(AC.store,a.b+(t-a.t)/1000*AC.run);a.t=t;a.b-=Math.hypot(d[0]-o[0],d[2]-o[2]);if(a.b>=0)return true;a.b=AC.store*.25;strike(p,'moving too fast');return true}
 function banned(p){const t=banLeft(p);if(!t)return false;const h=Math.ceil(t/36e5);send(p,{t:'err',m:'You are banned. '+(h>48?Math.ceil(h/24)+' days':h>1?h+' hours':Math.max(1,Math.ceil(t/6e4))+' minutes')+' left'});setTimeout(()=>p.ws.close(4001),200);return true}
-const all=new Map(),rooms=new Map();// the brain of the hand. The server runs one for everybody, and your own game runs one when you try it alone
-const hbSim=(out,X)=>{const t0=X.now(),H={f:1,ph:1,rest:t0+6500,at:0,tok:.03,last:t0,act:new Map(),sent:0,sf:1,lk:'',n:0,over:0},rn=(a,b)=>a+X.rnd()*(b-a),DUR={slam:6.6,sweep:5.4,rocks:3.9,hum:6,snap:5.4},SET=[['slam','slam','rocks'],['slam','sweep','rocks','rocks','sweep'],['slam','sweep','hum','snap','rocks','hum']],GAP=[1.5,.8,.35];
- H.hit=(id,d)=>{const n=X.now();if(H.over||n<H.rest||!(d>0))return;H.act.set(id,n);for(const[k,t]of H.act)if(n-t>9000)H.act.delete(k);const e=Math.min(d/(H.act.size*X.K),H.tok);H.tok-=e;H.f=Math.max((3-H.ph)/3,H.f-e)};
- H.tick=()=>{if(H.over)return;const n=X.now();H.tok=Math.min(.03,H.tok+Math.min(1,(n-H.last)/1000)*X.cap);H.last=n;
-  if(n-t0>X.max)H.f=0;if(H.f<=(3-H.ph)/3+1e-6){if(H.ph==3||H.f<=0){H.over=1;out({t:'hb',a:'dead'});return}H.ph++;H.rest=n+13000;H.at=0;out({t:'hb',a:'ph',ph:H.ph,f:H.f});return}
-  if(n-H.sent>450&&Math.abs(H.f-H.sf)>.0005){H.sent=n;H.sf=H.f;out({t:'hb',a:'hp',f:Math.round(H.f*1e4)/1e4,n:H.act.size})}
-  if(n<H.rest||n<H.at)return;const S=SET[H.ph-1];let k;for(let i=0;i<5;i++){k=S[X.rnd()*S.length|0];if(k!=H.lk)break}if(!H.n)k='slam';H.lk=k;H.n++;H.at=n+(DUR[k]+GAP[H.ph-1])*1000;
-  const P=X.pos(),m={t:'hb',a:'at',k,ph:H.ph};if(k=='slam'){const p=P.length?P[X.rnd()*P.length|0]:[0,14];m.q=Math.max(-1.2,Math.min(1.2,Math.atan2(-p[0],29-p[1])))+rn(-.08,.08)}else if(k=='sweep')m.q=X.rnd()<.5?1:-1;else if(k=='rocks'||k=='snap'){m.l=[];const c=k=='snap'?12:5+H.ph*3;for(let i=0;i<c;i++){const p=i<4&&P.length?P[X.rnd()*P.length|0]:null;m.l.push([Math.round((p?p[0]+rn(-1.5,1.5):rn(-12,12))*10)/10,Math.round((p?p[1]+rn(-1.5,1.5):rn(9,33))*10)/10,Math.round(rn(0,1.3)*100)/100])}}if(m.q)m.q=Math.round(m.q*1e3)/1e3;out(m)};return H};
-let HB=null,hbT=null;const hbNew=()=>hbSim(m=>{liveAll(m);if(m.a=='dead'){HB=null;liveDone=1}},{now:Date.now,rnd:Math.random,pos:()=>[...all.values()].filter(p=>p.room&&p.pos&&p.pos[13]==0&&Math.abs(p.pos[0])<14&&p.pos[2]>-193&&p.pos[2]<-163).map(p=>[p.pos[0],p.pos[2]+200]),K:+process.env.HAND_K||3300,cap:1/3/(+process.env.HAND_S||88),max:12*6e4});setInterval(()=>{if(HB)HB.tick()},200).unref?.();
-let endAt=0,endT=null,endDone=0;const endMsg=()=>({t:'end',...(endAt?{at:Date.now()-endAt}:{}),done:endDone});
-let liveEnd=0,liveOn=null,liveDone=0;const liveMsg=()=>({t:'live',left:liveEnd?Math.max(0,liveEnd-Date.now()):0,done:liveDone,hb:HB?{f:HB.f,ph:HB.ph}:0}),liveAll=m=>{for(const x of all.values())send(x,m)};
-let nid=1,lastBan=[];
+const all=new Map(),rooms=new Map();let nid=1,lastBan=[];
 // p.mod is 2 for whoever used the code and 1 for a player they picked. Picked moderators keep a random pass until the server restarts
 // a mod pass is signed with the owner's code, so it still works after a restart without a database. It only works on the device it was made for.
 // Changing MOD_KEY cancels every pass. gone holds the ones the owner took back
@@ -102,7 +91,7 @@ function goodPass(k,p){const m=typeof k=='string'&&/^([a-z0-9]{16,40})\.(\d{13})
 const ccLv=k=>k=='c'?1:/^[2-5]$/.test(k)?+k:0,ccHat=p=>{const h=/^cc([1-5])$/.exec(p.hat||'');if(h&&(p.cc|0)<+h[1])p.hat=null};
 const takeBack=d=>{if(d&&/^[a-z0-9]{16,40}$/.test(d)){gone.set(d,Date.now());if(gone.size>500)gone.delete(gone.keys().next().value)}};
 // modes 1 to 3 are the online rounds, and the last number of a position message says which one a player is in
-const inRound=p=>(p.mode>0&&p.mode<4||p.mode==8||p.mode==9||p.mode==10||p.mode==12)&&Date.now()-p.seen<5000,busy=(r,no)=>[...r.players.values()].some(p=>p!==no&&inRound(p));
+const inRound=p=>(p.mode>0&&p.mode<4||p.mode==8||p.mode==9||p.mode==10||p.mode==12||p.mode==13)&&Date.now()-p.seen<5000,busy=(r,no)=>[...r.players.values()].some(p=>p!==no&&inRound(p));
 // whoever runs the monsters has to be in the round
 const fixHost=r=>{const h=r.players.get(r.host);if(h&&inRound(h))return;const n=[...r.players.values()].find(inRound);if(n&&n.id!=r.host&&Date.now()-(r.began||0)>4000){r.host=n.id;cast(r,{t:'host',host:n.id})}};
 const send=(p,m)=>{if(p.ws.readyState==1&&p.ws.bufferedAmount<1e6)p.ws.send(JSON.stringify(m))},cast=(r,m,no)=>{for(const p of r.players.values())if(p!==no)send(p,m)},dist2=(a,b)=>{const x=a.pos[0]-b.pos[0],y=a.pos[1]-b.pos[1],z=a.pos[2]-b.pos[2];return x*x+y*y+z*z},
@@ -150,7 +139,7 @@ function stepKV(r){const k=r.kv,o=r.players.get(k.id),s=kvState(r);const out=()=
 function join(p,c){let r;if(c){r=rooms.get(c);if(!r)return send(p,{t:'err',m:'No room with that code'});if(kvOut(r,p)&&!p.mod)return send(p,{t:'err',m:'That room voted you out. Try again in '+Math.ceil((r.out.get(kvKey(p))-Date.now())/6e4)+' minutes'});if(r.lock&&p.mod!=2)return send(p,{t:'err',m:'That room is locked'});if(r.players.size>=MAX)return send(p,{t:'err',m:'That room is full'})}
  else r=[...rooms.values()].filter(x=>!x.priv&&!x.lock&&x!==p.room&&(p.mod||!kvOut(x,p))&&x.players.size<MAX).sort((a,b)=>b.players.size-a.players.size)[0];
  if(r&&r===p.room)return;leave(p);if(!r){r={code:code(),players:new Map(),host:p.id,votes:new Map(),priv:false};rooms.set(r.code,r)}
- cast(r,{t:'joined',p:pub(p)});r.players.set(p.id,p);p.room=r;p.jt=Date.now();if(p.frs?.size)setImmediate(()=>{frTell(p);send(p,{t:'fr',a:'who',l:frWho(p)})});send(p,{t:'room',code:r.code,omap:r.omap||'',id:p.id,host:r.host,players:[...r.players.values()].map(pub),online:all.size});if(r.rule)send(p,{t:'rule',...r.rule});if(liveEnd||liveDone||HB)send(p,liveMsg());if(endAt||endDone)send(p,endMsg())}
+ cast(r,{t:'joined',p:pub(p)});r.players.set(p.id,p);p.room=r;p.jt=Date.now();if(p.frs?.size)setImmediate(()=>{frTell(p);send(p,{t:'fr',a:'who',l:frWho(p)})});send(p,{t:'room',code:r.code,omap:r.omap||'',id:p.id,host:r.host,players:[...r.players.values()].map(pub),online:all.size});send(p,ytMsg());if(r.rule)send(p,{t:'rule',...r.rule})}
 // the new maps join in when it is midnight in all of America
 const OUT=()=>{const L=['city','forest','beach','snow','yard','castle','swamp','temple'];if(Date.now()>Date.UTC(2027,0,1,10))L.push('fair','canyon');return L[randomInt(L.length)]},INM=()=>['base','school','mine'][randomInt(3)];
 // the players fight back. The server keeps the monster's health
@@ -167,6 +156,24 @@ function stepTag(r){const g=r.tag,t=Date.now(),L=[...r.players.values()].filter(
  if(ch||t-g.sent>2000){g.sent=t;cast(r,tagState(r,x))}}
 function doTag(r,p,o){const g=r.tag,t=Date.now();if(!g||t<g.grace||!g.it.includes(p.id)||!o||!inTag(o)||!inTag(p)||g.it.includes(o.id)||(g.im.get(o.id)||0)>t||(g.im.get('w'+p.id)||0)>t)return;
  if(Math.hypot(p.pos[0]-o.pos[0],p.pos[1]-o.pos[1],p.pos[2]-o.pos[2])>4)return;if(g.k=='inf')g.it.push(o.id);else{g.it=[o.id];g.im.set(p.id,t+2500)}g.im.set('w'+o.id,t+1200);g.sent=t;cast(r,tagState(r,{by:p.id,who:o.id}))}
+// the ufo round. It runs on the server, or in the game itself when somebody plays offline. Every ufo flies to a place, waits, and then the beam comes on
+const UFW=5,UFT=10,UFC=[9000,8000,11000];
+function ufSim(s,P,t,ev){if(s.over||!P.length)return;const N=P.length,to=(u,f)=>{const p=P[Math.random()*N|0],a=Math.random()*6.28,d=Math.random()*(f?12:5);let x=p.x+Math.cos(a)*d,z=p.z+Math.sin(a)*d;const l=Math.hypot(x,z),m=l>34?34/l:1;return[x*m,Math.min(34,Math.max([13,14,21][u.k],p.y+[9,10,15][u.k])),z*m]};
+ if(!s.U.length){if(!s.nx){if(s.w>=UFW){s.over=t;ev({win:1});return}s.nx=t+(s.w?7000:8000)}else if(t>s.nx){s.nx=0;s.w++;const n=s.w==UFW?1+Math.min(4,N):Math.min(9,1+s.w+(N>>1));for(let i=0;i<n;i++){const k=s.w==UFW&&!i?2:s.w>2&&i%3==2?1:0,hp=[170,420,2400][k]*(1+(k==2?.6:.25)*(N-1)),a=Math.random()*6.28,u={id:++s.id,k,hp,mx:hp,a:[Math.cos(a)*95,60,Math.sin(a)*95],t:t+i*700};u.b=to(u,1);s.U.push(u)}}return}
+ for(const u of s.U)if(t-u.t>UFC[u.k]){u.a=u.b;u.b=to(u);u.t=t}}
+function ufDmg(s,id,d){const u=s.U.find(u=>u.id==id);if(!u||s.over)return 0;u.hp-=d;if(u.hp>0)return 0;s.U.splice(s.U.indexOf(u),1);return u}
+const ufNew=t=>({w:0,U:[],nx:t+8000,id:0,tk:0,over:0}),ufPack=(s,t)=>({w:s.w,tk:s.tk,nx:s.nx?Math.max(0,s.nx-t):0,U:s.U.map(u=>[u.id,u.k,Math.round(u.hp/u.mx*100)/100,...u.a.concat(u.b).map(x=>Math.round(x*10)/10),t-u.t])});
+const inUf=p=>!!p.pos&&p.mode==13&&Date.now()-p.seen<5000&&!isCam(p),ufCast=(r,o)=>{for(const p of r.players.values())if(p.mode==13)send(p,o)};
+function beginUfo(r){const t=Date.now();r.votes.clear();clearTimeout(r.timer);r.timer=null;r.monster=0;r.uf=ufNew(t);r.uf.at=t;cast(r,{t:'start',mode:'ufo',map:r.omap=OUT()})}
+function ufEnd(r,win){const s=r.uf;s.over=Date.now();ufCast(r,{t:'ufe',win:win?1:0,w:s.w})}
+function stepUfo(r){const s=r.uf,t=Date.now(),L=[...r.players.values()].filter(inUf);if(s.over?t-s.over>4000:!L.length&&t-s.at>12000){r.uf=null;return}if(!L.length)return;ufSim(s,L.map(p=>({x:p.pos[0],y:p.pos[1],z:p.pos[2]})),t,()=>ufEnd(r,1));if(!s.over)ufCast(r,{t:'ufs',...ufPack(s,t)})}
+function doUfo(r,p,m){const s=r.uf,t=Date.now();if(!s||s.over||!inUf(p))return;
+ if(m.a=='hit'&&Array.isArray(m.h)){if(t-(p.ufT||0)>1000){p.ufT=t;p.ufB=700}for(const h of m.h.slice(0,12)){if(!Array.isArray(h)||!Number.isFinite(h[1])||h[1]<=0)continue;const d=Math.min(h[1],p.ufB);p.ufB-=d;if(d<=0)break;const u=ufDmg(s,h[0],d);if(u)ufCast(r,{t:'ufk',id:u.id,by:p.id})}}
+ else if(m.a=='took'&&t-(p.ufK||0)>4000){p.ufK=t;s.tk++;ufCast(r,{t:'ufa',id:p.id,tk:s.tk});if(s.tk>=UFT)ufEnd(r,0)}}
+// how many people subscribed. The number comes from YouTube itself, and only when the owner put a key (YT_KEY) on the server. Without a key there is no number
+const YTH=process.env.YT_HANDLE||'@Mrcrow-j8w',yt={n:null,at:0};
+async function ytGet(){if(!process.env.YT_KEY||!all.size||Date.now()-yt.at<240000)return;yt.at=Date.now();try{const q=await fetch((process.env.YT_TEST||'https://www.googleapis.com')+'/youtube/v3/channels?part=statistics&forHandle='+encodeURIComponent(YTH),{headers:{'x-goog-api-key':process.env.YT_KEY},signal:AbortSignal.timeout(8000)}),j=await q.json(),c=j.items?.[0]?.statistics,n=c&&!c.hiddenSubscriberCount?+c.subscriberCount:null;if(!q.ok){console.log('YouTube said no: '+q.status);return}if(n!==yt.n&&(n===null||Number.isFinite(n))){yt.n=n;for(const p of all.values())send(p,ytMsg())}}catch{console.log('YouTube did not answer')}}
+const ytMsg=()=>({t:'yt',n:yt.n});setInterval(ytGet,5000);
 // murder mystery in the mall: one killer, one sheriff, the rest are innocent
 const inMM=p=>!!p.pos&&p.mode==12&&Date.now()-p.seen<5000&&!isCam(p),MMT=180,mmAlive=r=>[...r.mm.role].filter(([i])=>!r.mm.dead.has(i)&&r.players.has(i));
 const mmState=r=>({t:'mms',left:Math.max(0,(r.mm.end-Date.now())/1000),wait:Math.max(0,(r.mm.grace-Date.now())/1000),n:mmAlive(r).length,all:r.mm.role.size,g:r.mm.gun||null});
@@ -215,6 +222,9 @@ function ownDo(p,m){const r=p.room;if(!r)return;const u=r.rule||(r.rule={g:0,s:-
  if(m.a=='freeze'){u.f=u.f?0:1;clearTimeout(r.fz);if(u.f)r.fz=setTimeout(()=>{u.f=0;say()},60000);say()}
  if(m.a=='bring'&&p.pos)for(const x of r.players.values())x.free=Date.now()+4000;
  if(m.a=='bring'&&p.pos)cast(r,{t:'bring',p:p.pos.slice(0,3),m:p.pos[13]},p);
+ if(m.a=='rsc'&&p.mod==2){if(p.co)return send(p,{t:'say',m:'Only owners can take coins away'});const t=Date.now();if(t-(p.gv||0)<900)return;p.gv=t;
+  if(m.all){let n=0;for(const o of all.values())if(!o.main&&o.room){send(o,{t:'rsc'});n++}logM(p,'took all coins away from everybody online ('+n+')');return send(p,{t:'say',m:'Coins are 0 now for '+n+(n==1?' player':' players')})}
+  const o=r.players.get(m.id);if(!o)return send(p,{t:'say',m:'They are not in your room'});if(o.main)return send(p,{t:'say',m:'The main owner keeps their coins'});send(o,{t:'rsc'});logM(p,'took all coins away from '+o.name);return send(p,{t:'say',m:o.name+' has 0 coins now'})}
  if(m.a=='give'&&p.mod==2){const o=r.players.get(m.id);if(!o)return send(p,{t:'say',m:'They are not in your room'});const t=Date.now(),n=[1000,1e6,1e9].includes(m.n)?m.n:1000,N={1000:'1000',1000000:'1 MILLION',1000000000:'1 BILLION'}[n];if(t-(p.gv||0)<900)return;p.gv=t;o.gifts=(o.gifts||0)+1500;send(o,{t:'gift',n,me:1});return o===p?0:send(p,{t:'say',m:'You gave '+o.name+' '+N+' coins'})}
  if(m.a=='gift'){const t=Date.now();if(t-(r.gift||0)<60000)return send(p,{t:'say',m:'Wait a minute between gifts'});r.gift=t;for(const x of r.players.values())x.gifts=(x.gifts||0)+80;cast(r,{t:'gift',n:50})}}
 // 1: for the whole room, 2: for one player, 3: for everybody online
@@ -268,18 +278,6 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='modpass'){if(p.mod)return;const role=goodPass(m.k,p);if(role=='m'||role=='a'){p.mod=1;p.adm=role=='a'?1:p.adm;p.pass=m.k;send(p,{t:'modok',lv:1,pass:m.k,adm:p.adm?1:undefined});if(r)cast(r,{t:'me',p:pub(p)},p)}else send(p,{t:'modgone',q:1})}
   else if(m.t=='want'){p.want=m.on?1:0}
   else if(m.t=='boss'){bossDo(p,m)}
-  else if(m.t=='end'){if(!p.main)return p.mod?send(p,{t:'say',m:'Only the main owner can do that'}):0;const t=Date.now();if(t-(p.edT||0)<400)return;p.edT=t;
-   if(m.a=='go'){if(liveEnd||HB||hbT||endAt)return send(p,{t:'say',m:'An event is already going'});endAt=t;endDone=0;clearTimeout(endT);endT=setTimeout(()=>{endAt=0;endDone=1},(+process.env.END_S||265)*1000);liveAll(endMsg());logM(p,'IS THIS THE END?: started')}
-   else if(m.a=='stop'){if(!endAt)return send(p,{t:'say',m:'It is not running'});clearTimeout(endT);endAt=0;liveAll({t:'end',off:1});logM(p,'IS THIS THE END?: stopped')}
-   else if(m.a=='done'){if(!endAt&&!endDone){endDone=1;liveAll(endMsg())}}
-   else if(m.a=='old'){clearTimeout(endT);endAt=0;endDone=0;liveAll({t:'end',old:1});logM(p,'back to chapter 1')}}
-  else if(m.t=='vol'){if(!p.main)return;const t=Date.now();if(t-(p.voT||0)<20000)return send(p,{t:'say',m:'Wait a moment'});p.voT=t;if(liveEnd||HB||hbT||endAt)return send(p,{t:'say',m:'An event is already going'});liveAll({t:'vol'});logM(p,'VOLCANO: started')}
-  else if(m.t=='hh'){const t=Date.now();if(!HB||!p.pos||p.pos[13]!=0||t-(p.hhT||0)<200||!Number.isFinite(m.d))return;p.hhT=t;HB.hit(p.id,Math.max(0,Math.min(40,m.d)))}
-  else if(m.t=='live'){if(!p.main)return p.mod?send(p,{t:'say',m:'Only the main owner can do that'}):0;const t=Date.now();if(t-(p.lvT||0)<400)return;p.lvT=t;
-   if(m.a=='go'){if(liveEnd||HB||hbT||endAt)return send(p,{t:'say',m:'An event is already going'});const s=Math.max(10,Math.min(900,m.s|0||300));liveEnd=t+s*1000;liveDone=0;clearTimeout(liveOn);liveOn=setTimeout(()=>{liveEnd=0;liveAll({t:'live',left:0,done:0,boom:1});hbT=setTimeout(()=>{hbT=null;HB=hbNew();liveAll({t:'hb',a:'start',f:1,ph:1})},+process.env.HAND_W||21000+54000)},s*1000);liveAll(liveMsg());logM(p,'LIVE EVENT: started, '+s+' seconds')}
-   else if(m.a=='stop'){if(!liveEnd&&!HB&&!hbT)return send(p,{t:'say',m:'No event is running'});clearTimeout(liveOn);clearTimeout(hbT);if(HB||hbT)liveAll({t:'hb',a:'off'});HB=hbT=null;liveEnd=0;liveAll({t:'live',left:0,done:liveDone,off:1});logM(p,'LIVE EVENT: stopped')}
-   else if(m.a=='done'){if(!liveEnd&&!liveDone&&!HB&&!hbT){liveDone=1;liveAll(liveMsg())}}
-   else if(m.a=='old'){clearTimeout(liveOn);clearTimeout(hbT);if(HB||hbT)liveAll({t:'hb',a:'off'});HB=hbT=null;liveEnd=0;liveDone=0;liveAll({t:'live',left:0,done:0,old:1});logM(p,'LIVE EVENT: old lobby is back')}}
   else if(m.t=='toy'){const t=Date.now();if(r&&!p.hush&&Number.isFinite(m.a)&&Number.isFinite(m.b)&&Math.abs(m.a)<20&&Math.abs(m.b)<20&&t-(p.toT||0)>45){p.toT=t;castNear(r,{t:'toy',id:p.id,k:m.k|0,a:m.a,b:m.b},p)}}
   else if(m.t=='plt'){const t=Date.now();if(r&&!r.pvp&&(p.mod==2||![1,2,3,8,9,10,12].includes(p.mode)&&!r.rule?.m&&(!m.p||t-(p.plT||0)>90&&(p.plT=t)))&&(!m.p||Array.isArray(m.p)&&m.p.length==4&&m.p.every(x=>Number.isFinite(x)&&Math.abs(x)<950)))cast(r,{t:'plt',id:p.id,i:m.i?1:0,p:m.p||0,b:m.b?1:0},p)}
   else if(m.t=='own'){if(p.mod==2||p.adm&&['grav','sky','freeze','bring'].includes(m.a))ownDo(p,m)}
@@ -288,7 +286,7 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='tv'){tvDo(p,m)}
   else if(m.t=='hi'){if(tv||tvAll)send(p,tvPub());send(p,{t:'bds',l:[...built.values()]});if(typeof m.d=='string'&&/^[a-z0-9]{16,40}$/.test(m.d)&&!p.dev){p.dev=m.d;banNote(p,m.b);let n=0;for(const x of all.values())if(x.dev==p.dev)n++;if(n>4&&acOn){send(p,{t:'err',m:'The game is open too many times'});p.out=1;return p.ws.close(4001)}}}
   else if(m.t=='join'){if(banned(p))return;look(p,m);join(p,m.code?String(m.code).toUpperCase().slice(0,4):null)}
-  else if(m.t=='new'){if(banned(p))return;look(p,m);leave(p);const n={code:code(),players:new Map([[p.id,p]]),host:p.id,votes:new Map(),priv:true};rooms.set(n.code,n);p.room=n;p.jt=Date.now();if(p.frs?.size)setImmediate(()=>{frTell(p);send(p,{t:'fr',a:'who',l:frWho(p)})});send(p,{t:'room',code:n.code,id:p.id,host:p.id,players:[pub(p)],online:all.size})}
+  else if(m.t=='new'){if(banned(p))return;look(p,m);leave(p);const n={code:code(),players:new Map([[p.id,p]]),host:p.id,votes:new Map(),priv:true};rooms.set(n.code,n);p.room=n;p.jt=Date.now();if(p.frs?.size)setImmediate(()=>{frTell(p);send(p,{t:'fr',a:'who',l:frWho(p)})});send(p,{t:'room',code:n.code,id:p.id,host:p.id,players:[pub(p)],online:all.size});send(p,ytMsg())}
   else if(m.t=='fr'){frDo(p,m)}
   else if(m.t=='idea'){ideaDo(p,m)}
   else if(!r)return;
@@ -299,7 +297,8 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='tag'){doTag(r,p,r.players.get(m.id))}
   else if(m.t=='pvp'){doPvp(r,p,m)}
   else if(m.t=='mm'){doMM(r,p,m)}
-  else if(m.t=='start'){if(m.mode=='pvp'&&r.pvp&&[...r.players.values()].some(x=>x!==p&&inPvp(x))){send(p,{t:'start',mode:'pvp',map:r.omap,k:r.pvp.kind});return send(p,pvState(r))}if(m.mode=='otag'&&r.tag&&[...r.players.values()].some(x=>x!==p&&inTag(x))){send(p,{t:'start',mode:'otag',map:r.omap});return send(p,tagState(r))}if(m.mode=='zomb'&&busy(r,p)&&[...r.players.values()].every(x=>x===p||!inRound(x)||x.mode==9))return send(p,{t:'start',mode:'zomb',map:r.omap});if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(m.mode=='mm'){if([...r.players.values()].filter(x=>!isCam(x)).length<2)return send(p,{t:'say',m:'MM needs 2 players. 4 or more is best'});beginMM(r)}else if(m.mode=='otag')beginTag(r);else if(m.mode=='pvp')beginPvp(r,m.k);else if(['run','survive','zomb'].includes(m.mode))begin(r,m.mode)}
+  else if(m.t=='uf'){doUfo(r,p,m)}
+  else if(m.t=='start'){if(m.mode=='pvp'&&r.pvp&&[...r.players.values()].some(x=>x!==p&&inPvp(x))){send(p,{t:'start',mode:'pvp',map:r.omap,k:r.pvp.kind});return send(p,pvState(r))}if(m.mode=='otag'&&r.tag&&[...r.players.values()].some(x=>x!==p&&inTag(x))){send(p,{t:'start',mode:'otag',map:r.omap});return send(p,tagState(r))}if(m.mode=='zomb'&&busy(r,p)&&[...r.players.values()].every(x=>x===p||!inRound(x)||x.mode==9))return send(p,{t:'start',mode:'zomb',map:r.omap});if(m.mode=='ufo'&&r.uf&&!r.uf.over&&[...r.players.values()].some(x=>x!==p&&inUf(x)))return send(p,{t:'start',mode:'ufo',map:r.omap});if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});if(m.mode=='ufo')beginUfo(r);else if(m.mode=='mm'){if([...r.players.values()].filter(x=>!isCam(x)).length<2)return send(p,{t:'say',m:'MM needs 2 players. 4 or more is best'});beginMM(r)}else if(m.mode=='otag')beginTag(r);else if(m.mode=='pvp')beginPvp(r,m.k);else if(['run','survive','zomb'].includes(m.mode))begin(r,m.mode)}
   else if(m.t=='vote'){if(!['base','flood','school','mine'].includes(m.map))return;if(busy(r,p))return send(p,{t:'say',m:'A round is running. Wait for it to end'});r.votes.set(p.id,m.map);const cnt={};for(const v of r.votes.values())cnt[v]=(cnt[v]||0)+1;const go=()=>{const s=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);r.timer=null;const c2={};for(const v of r.votes.values())c2[v]=(c2[v]||0)+1;const w=Object.entries(c2).sort((a,b)=>b[1]-a[1])[0];if(w&&!busy(r))begin(r,'versus',w[0])};if(r.votes.size>=r.players.size)go();else{r.ends=r.timer?r.ends:Date.now()+15000;if(!r.timer)r.timer=setTimeout(go,15000);cast(r,{t:'votes',cnt,s:Math.ceil((r.ends-Date.now())/1000)})}}
   else if(m.t=='sig'){const o=r.players.get(m.to);if(o)send(o,{t:'sig',id:p.id,d:m.d})}
   else if(m.t=='kv'){if(m.a=='start')kvStart(r,p,m.id);else kvVote(r,p,m.v===1)}
@@ -308,5 +307,5 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
 setInterval(()=>{for(const p of all.values())p.n=0;for(const r of rooms.values())fixHost(r)},1000);
 setInterval(()=>{const t=Date.now();if(tv&&t-tv.at>TVT)tvStop();while(reports.length&&t-reports[0].at>2592e6)reports.shift();for(const[k,v]of bans)if(v<t)bans.delete(k);for(const[k,v]of tries)if(t-v.at>6e4)tries.delete(k)},6e4);
 setInterval(()=>{for(const p of all.values()){if(!p.alive){p.ws.terminate();continue}p.alive=false;p.ws.ping();send(p,{t:'online',n:all.size})}},5000);
-setInterval(()=>{for(const r of rooms.values()){if(r.tag)stepTag(r);if(r.pvp)stepPvp(r);if(r.mm)stepMM(r);if(r.kv)stepKV(r)}},500);
+setInterval(()=>{for(const r of rooms.values()){if(r.tag)stepTag(r);if(r.pvp)stepPvp(r);if(r.mm)stepMM(r);if(r.uf)stepUfo(r);if(r.kv)stepKV(r)}},500);
 server.listen(PORT,()=>console.log('LOOB Runners on port '+PORT));
