@@ -81,7 +81,16 @@ function moveOk(p,d){const t=Date.now(),o=p.pos,md=d[13],comp=md==1||md==2||md==
  const a=p.mv||(p.mv={b:AC.store,t,md});if(!o||!comp||a.md!=md||o[12]&1||d[12]&1||p.free>t){a.b=AC.store;a.t=t;a.md=md;return true}
  a.b=Math.min(AC.store,a.b+(t-a.t)/1000*AC.run);a.t=t;a.b-=Math.hypot(d[0]-o[0],d[2]-o[2]);if(a.b>=0)return true;a.b=AC.store*.25;strike(p,'moving too fast');return true}
 function banned(p){const t=banLeft(p);if(!t)return false;const h=Math.ceil(t/36e5);send(p,{t:'err',m:'You are banned. '+(h>48?Math.ceil(h/24)+' days':h>1?h+' hours':Math.max(1,Math.ceil(t/6e4))+' minutes')+' left'});setTimeout(()=>p.ws.close(4001),200);return true}
-const all=new Map(),rooms=new Map();let liveEnd=0,liveOn=null,liveDone=0;const liveMsg=()=>({t:'live',left:liveEnd?Math.max(0,liveEnd-Date.now()):0,done:liveDone}),liveAll=m=>{for(const x of all.values())send(x,m)};
+const all=new Map(),rooms=new Map();// the brain of the hand. The server runs one for everybody, and your own game runs one when you try it alone
+const hbSim=(out,X)=>{const t0=X.now(),H={f:1,ph:1,rest:t0+6500,at:0,tok:.03,last:t0,act:new Map(),sent:0,sf:1,lk:'',n:0,over:0},rn=(a,b)=>a+X.rnd()*(b-a),DUR={slam:6.6,sweep:5.4,rocks:3.9,hum:6,snap:5.4},SET=[['slam','slam','rocks'],['slam','sweep','rocks','rocks','sweep'],['slam','sweep','hum','snap','rocks','hum']],GAP=[1.5,.8,.35];
+ H.hit=(id,d)=>{const n=X.now();if(H.over||n<H.rest||!(d>0))return;H.act.set(id,n);for(const[k,t]of H.act)if(n-t>9000)H.act.delete(k);const e=Math.min(d/(H.act.size*X.K),H.tok);H.tok-=e;H.f=Math.max((3-H.ph)/3,H.f-e)};
+ H.tick=()=>{if(H.over)return;const n=X.now();H.tok=Math.min(.03,H.tok+Math.min(1,(n-H.last)/1000)*X.cap);H.last=n;
+  if(n-t0>X.max)H.f=0;if(H.f<=(3-H.ph)/3+1e-6){if(H.ph==3||H.f<=0){H.over=1;out({t:'hb',a:'dead'});return}H.ph++;H.rest=n+13000;H.at=0;out({t:'hb',a:'ph',ph:H.ph,f:H.f});return}
+  if(n-H.sent>450&&Math.abs(H.f-H.sf)>.0005){H.sent=n;H.sf=H.f;out({t:'hb',a:'hp',f:Math.round(H.f*1e4)/1e4,n:H.act.size})}
+  if(n<H.rest||n<H.at)return;const S=SET[H.ph-1];let k;for(let i=0;i<5;i++){k=S[X.rnd()*S.length|0];if(k!=H.lk)break}if(!H.n)k='slam';H.lk=k;H.n++;H.at=n+(DUR[k]+GAP[H.ph-1])*1000;
+  const P=X.pos(),m={t:'hb',a:'at',k,ph:H.ph};if(k=='slam'){const p=P.length?P[X.rnd()*P.length|0]:[0,14];m.q=Math.max(-1.2,Math.min(1.2,Math.atan2(-p[0],29-p[1])))+rn(-.08,.08)}else if(k=='sweep')m.q=X.rnd()<.5?1:-1;else if(k=='rocks'||k=='snap'){m.l=[];const c=k=='snap'?12:5+H.ph*3;for(let i=0;i<c;i++){const p=i<4&&P.length?P[X.rnd()*P.length|0]:null;m.l.push([Math.round((p?p[0]+rn(-1.5,1.5):rn(-12,12))*10)/10,Math.round((p?p[1]+rn(-1.5,1.5):rn(9,33))*10)/10,Math.round(rn(0,1.3)*100)/100])}}if(m.q)m.q=Math.round(m.q*1e3)/1e3;out(m)};return H};
+let HB=null,hbT=null;const hbNew=()=>hbSim(m=>{liveAll(m);if(m.a=='dead'){HB=null;liveDone=1}},{now:Date.now,rnd:Math.random,pos:()=>[...all.values()].filter(p=>p.room&&p.pos&&p.pos[13]==0&&Math.abs(p.pos[0])<14&&p.pos[2]>-193&&p.pos[2]<-163).map(p=>[p.pos[0],p.pos[2]+200]),K:+process.env.HAND_K||2700,cap:1/3/(+process.env.HAND_S||75),max:12*6e4});setInterval(()=>{if(HB)HB.tick()},200).unref?.();
+let liveEnd=0,liveOn=null,liveDone=0;const liveMsg=()=>({t:'live',left:liveEnd?Math.max(0,liveEnd-Date.now()):0,done:liveDone,hb:HB?{f:HB.f,ph:HB.ph}:0}),liveAll=m=>{for(const x of all.values())send(x,m)};
 let nid=1,lastBan=[];
 // p.mod is 2 for whoever used the code and 1 for a player they picked. Picked moderators keep a random pass until the server restarts
 // a mod pass is signed with the owner's code, so it still works after a restart without a database. It only works on the device it was made for.
@@ -140,7 +149,7 @@ function stepKV(r){const k=r.kv,o=r.players.get(k.id),s=kvState(r);const out=()=
 function join(p,c){let r;if(c){r=rooms.get(c);if(!r)return send(p,{t:'err',m:'No room with that code'});if(kvOut(r,p)&&!p.mod)return send(p,{t:'err',m:'That room voted you out. Try again in '+Math.ceil((r.out.get(kvKey(p))-Date.now())/6e4)+' minutes'});if(r.lock&&p.mod!=2)return send(p,{t:'err',m:'That room is locked'});if(r.players.size>=MAX)return send(p,{t:'err',m:'That room is full'})}
  else r=[...rooms.values()].filter(x=>!x.priv&&!x.lock&&x!==p.room&&(p.mod||!kvOut(x,p))&&x.players.size<MAX).sort((a,b)=>b.players.size-a.players.size)[0];
  if(r&&r===p.room)return;leave(p);if(!r){r={code:code(),players:new Map(),host:p.id,votes:new Map(),priv:false};rooms.set(r.code,r)}
- cast(r,{t:'joined',p:pub(p)});r.players.set(p.id,p);p.room=r;p.jt=Date.now();if(p.frs?.size)setImmediate(()=>{frTell(p);send(p,{t:'fr',a:'who',l:frWho(p)})});send(p,{t:'room',code:r.code,omap:r.omap||'',id:p.id,host:r.host,players:[...r.players.values()].map(pub),online:all.size});if(r.rule)send(p,{t:'rule',...r.rule});if(liveEnd||liveDone)send(p,liveMsg())}
+ cast(r,{t:'joined',p:pub(p)});r.players.set(p.id,p);p.room=r;p.jt=Date.now();if(p.frs?.size)setImmediate(()=>{frTell(p);send(p,{t:'fr',a:'who',l:frWho(p)})});send(p,{t:'room',code:r.code,omap:r.omap||'',id:p.id,host:r.host,players:[...r.players.values()].map(pub),online:all.size});if(r.rule)send(p,{t:'rule',...r.rule});if(liveEnd||liveDone||HB)send(p,liveMsg())}
 // the new maps join in when it is midnight in all of America
 const OUT=()=>{const L=['city','forest','beach','snow','yard','castle','swamp','temple'];if(Date.now()>Date.UTC(2027,0,1,10))L.push('fair','canyon');return L[randomInt(L.length)]},INM=()=>['base','school','mine'][randomInt(3)];
 // the players fight back. The server keeps the monster's health
@@ -258,11 +267,12 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
   else if(m.t=='modpass'){if(p.mod)return;const role=goodPass(m.k,p);if(role=='m'||role=='a'){p.mod=1;p.adm=role=='a'?1:p.adm;p.pass=m.k;send(p,{t:'modok',lv:1,pass:m.k,adm:p.adm?1:undefined});if(r)cast(r,{t:'me',p:pub(p)},p)}else send(p,{t:'modgone',q:1})}
   else if(m.t=='want'){p.want=m.on?1:0}
   else if(m.t=='boss'){bossDo(p,m)}
+  else if(m.t=='hh'){const t=Date.now();if(!HB||!p.pos||p.pos[13]!=0||t-(p.hhT||0)<200||!Number.isFinite(m.d))return;p.hhT=t;HB.hit(p.id,Math.max(0,Math.min(40,m.d)))}
   else if(m.t=='live'){if(!p.main)return p.mod?send(p,{t:'say',m:'Only the main owner can do that'}):0;const t=Date.now();if(t-(p.lvT||0)<400)return;p.lvT=t;
-   if(m.a=='go'){if(liveEnd)return send(p,{t:'say',m:'The event is already counting down'});const s=Math.max(10,Math.min(900,m.s|0||300));liveEnd=t+s*1000;liveDone=0;clearTimeout(liveOn);liveOn=setTimeout(()=>{liveEnd=0;liveDone=1;liveAll({t:'live',left:0,done:1,boom:1})},s*1000);liveAll(liveMsg());logM(p,'LIVE EVENT: started, '+s+' seconds')}
-   else if(m.a=='stop'){if(!liveEnd)return send(p,{t:'say',m:'No event is running'});clearTimeout(liveOn);liveEnd=0;liveAll({t:'live',left:0,done:liveDone,off:1});logM(p,'LIVE EVENT: stopped')}
-   else if(m.a=='done'){if(!liveEnd&&!liveDone){liveDone=1;liveAll(liveMsg())}}
-   else if(m.a=='old'){clearTimeout(liveOn);liveEnd=0;liveDone=0;liveAll({t:'live',left:0,done:0,old:1});logM(p,'LIVE EVENT: old lobby is back')}}
+   if(m.a=='go'){if(liveEnd||HB||hbT)return send(p,{t:'say',m:'The event is already going'});const s=Math.max(10,Math.min(900,m.s|0||300));liveEnd=t+s*1000;liveDone=0;clearTimeout(liveOn);liveOn=setTimeout(()=>{liveEnd=0;liveAll({t:'live',left:0,done:0,boom:1});hbT=setTimeout(()=>{hbT=null;HB=hbNew();liveAll({t:'hb',a:'start',f:1,ph:1})},+process.env.HAND_W||21000)},s*1000);liveAll(liveMsg());logM(p,'LIVE EVENT: started, '+s+' seconds')}
+   else if(m.a=='stop'){if(!liveEnd&&!HB&&!hbT)return send(p,{t:'say',m:'No event is running'});clearTimeout(liveOn);clearTimeout(hbT);if(HB||hbT)liveAll({t:'hb',a:'off'});HB=hbT=null;liveEnd=0;liveAll({t:'live',left:0,done:liveDone,off:1});logM(p,'LIVE EVENT: stopped')}
+   else if(m.a=='done'){if(!liveEnd&&!liveDone&&!HB&&!hbT){liveDone=1;liveAll(liveMsg())}}
+   else if(m.a=='old'){clearTimeout(liveOn);clearTimeout(hbT);if(HB||hbT)liveAll({t:'hb',a:'off'});HB=hbT=null;liveEnd=0;liveDone=0;liveAll({t:'live',left:0,done:0,old:1});logM(p,'LIVE EVENT: old lobby is back')}}
   else if(m.t=='toy'){const t=Date.now();if(r&&!p.hush&&Number.isFinite(m.a)&&Number.isFinite(m.b)&&Math.abs(m.a)<20&&Math.abs(m.b)<20&&t-(p.toT||0)>45){p.toT=t;castNear(r,{t:'toy',id:p.id,k:m.k|0,a:m.a,b:m.b},p)}}
   else if(m.t=='plt'){const t=Date.now();if(r&&!r.pvp&&(p.mod==2||![1,2,3,8,9,10,12].includes(p.mode)&&!r.rule?.m&&(!m.p||t-(p.plT||0)>90&&(p.plT=t)))&&(!m.p||Array.isArray(m.p)&&m.p.length==4&&m.p.every(x=>Number.isFinite(x)&&Math.abs(x)<950)))cast(r,{t:'plt',id:p.id,i:m.i?1:0,p:m.p||0,b:m.b?1:0},p)}
   else if(m.t=='own'){if(p.mod==2||p.adm&&['grav','sky','freeze','bring'].includes(m.a))ownDo(p,m)}
