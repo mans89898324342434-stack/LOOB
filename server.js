@@ -273,6 +273,7 @@ wss.on('connection',(ws,q)=>{if(all.size>=500)return ws.close();const xf=q.heade
    else if(m.a=='stop'){if(!endAt)return send(p,{t:'say',m:'It is not running'});clearTimeout(endT);endAt=0;liveAll({t:'end',off:1});logM(p,'IS THIS THE END?: stopped')}
    else if(m.a=='done'){if(!endAt&&!endDone){endDone=1;liveAll(endMsg())}}
    else if(m.a=='old'){clearTimeout(endT);endAt=0;endDone=0;liveAll({t:'end',old:1});logM(p,'back to chapter 1')}}
+  else if(m.t=='vol'){if(!p.main)return;const t=Date.now();if(t-(p.voT||0)<20000)return send(p,{t:'say',m:'Wait a moment'});p.voT=t;if(liveEnd||HB||hbT||endAt)return send(p,{t:'say',m:'An event is already going'});liveAll({t:'vol'});logM(p,'VOLCANO: started')}
   else if(m.t=='hh'){const t=Date.now();if(!HB||!p.pos||p.pos[13]!=0||t-(p.hhT||0)<200||!Number.isFinite(m.d))return;p.hhT=t;HB.hit(p.id,Math.max(0,Math.min(40,m.d)))}
   else if(m.t=='live'){if(!p.main)return p.mod?send(p,{t:'say',m:'Only the main owner can do that'}):0;const t=Date.now();if(t-(p.lvT||0)<400)return;p.lvT=t;
    if(m.a=='go'){if(liveEnd||HB||hbT||endAt)return send(p,{t:'say',m:'An event is already going'});const s=Math.max(10,Math.min(900,m.s|0||300));liveEnd=t+s*1000;liveDone=0;clearTimeout(liveOn);liveOn=setTimeout(()=>{liveEnd=0;liveAll({t:'live',left:0,done:0,boom:1});hbT=setTimeout(()=>{hbT=null;HB=hbNew();liveAll({t:'hb',a:'start',f:1,ph:1})},+process.env.HAND_W||21000+54000)},s*1000);liveAll(liveMsg());logM(p,'LIVE EVENT: started, '+s+' seconds')}
