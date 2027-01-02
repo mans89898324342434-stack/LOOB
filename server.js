@@ -203,12 +203,12 @@ function stepLava(r){const g=r.lv,t=Date.now();if(g.over){if(t-g.over>5000)r.lv=
 const UEA=+process.env.UE_AT||Date.UTC(2027,0,1,19),ue={at:0,tm:null},UEL=68000,ueAll=o=>{for(const p of all.values())if(p.room)send(p,o)};
 function ueGo(w){if(ue.at)return;ue.at=Date.now();if(wm.at){clearTimeout(wm.tm);wm.at=0;ueAll({t:'wm',off:1})}ueAll({t:'ue',at:0});console.log('ufo event: '+w);ue.tm=setTimeout(()=>{ue.at=0;ueDone=1},UEL)}
 // the simulation takes over at 2 o'clock. It can also be started by hand, for one room or for everybody
-const SML=98000,sm={at:0};let ueDone=0;const smAll=o=>{for(const r of rooms.values())cast(r,o)};
+const SML=282000,sm={at:0};let ueDone=0;const smAll=o=>{for(const r of rooms.values())cast(r,o)};
 function smStart(w){if(sm.at&&Date.now()-sm.at<SML)return;sm.at=Date.now();clearTimeout(ue.tm);ue.at=0;if(wm.at){clearTimeout(wm.tm);wm.at=0}for(const r of rooms.values()){r.ue=0;r.es=null;r.sm=0}smAll({t:'sm',at:0});console.log('simulation: '+w)}
 if(UEA>Date.now())setTimeout(()=>smStart('the clock'),Math.min(2e9,UEA-Date.now())).unref?.();
 const smOn=r=>{const t=Date.now();return sm.at&&t-sm.at<SML?sm.at:r.sm&&t-r.sm<SML?r.sm:0};
 function smDo(r,p,m){if(!p.main)return p.mod?send(p,{t:'say',m:'Only the main owner can do that'}):0;const t=Date.now();if(t-(p.edT||0)<400)return;p.edT=t;if(m.a=='stop'){if(!smOn(r))return send(p,{t:'say',m:'It is not running'});if(sm.at&&t-sm.at<SML){sm.at=0;smAll({t:'sm',off:1})}else{r.sm=0;cast(r,{t:'sm',off:1})}return logM(p,'THE SIMULATION: stopped')}
- if(haOn(r)||gaOn(r)||crOn(r)||smOn(r)||ue.at||r.ue&&t-r.ue<UEL||r.es)return send(p,{t:'say',m:'Another event is running'});if(UEA>t&&UEA-t<110000)return send(p,{t:'say',m:'It starts by itself in a moment'});if(m.a=='room'){r.sm=t;cast(r,{t:'sm',at:0});logM(p,'THE SIMULATION: started in room '+r.code)}else if(m.a=='go'){smStart('main owner');logM(p,'THE SIMULATION: started')}}
+ if(haOn(r)||gaOn(r)||crOn(r)||smOn(r)||ue.at||r.ue&&t-r.ue<UEL||r.es)return send(p,{t:'say',m:'Another event is running'});if(UEA>t&&UEA-t<300000)return send(p,{t:'say',m:'It starts by itself in a moment'});if(m.a=='room'){r.sm=t;cast(r,{t:'sm',at:0});logM(p,'THE SIMULATION: started in room '+r.code)}else if(m.a=='go'){smStart('main owner');logM(p,'THE SIMULATION: started')}}
 // the hand. It hunts here, so that it is in the same place for everybody
 const HAL=270000,HAP=[[-36,-84],[-58,40],[63,-1],[6,46]],HAN=['AT THE LAKE','IN THE CRATER','ON THE MOUNTAIN','IN THE SOUTH WOOD'],haNew=(t,n)=>({at:t,x:0,z:64,f:[0,0,0,0],j:new Set(),im:new Map(),lv:n<2?3:0,st:0,hd:0,nt:0,ln:t+20000,lu:0,tg:null,cg:0,ov:0});
 // how the hand thinks. It runs on the server, and in your own game when you are alone
