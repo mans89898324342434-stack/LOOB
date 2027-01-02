@@ -250,7 +250,7 @@ function wmDo(p,m){const t=Date.now();if(m.a=='vote'){if(!wm.at||t-wm.at<100000|
  else if(m.a=='stop'){if(!wm.at)return send(p,{t:'say',m:'It is not running'});clearTimeout(wm.tm);wm.at=0;wmAll({t:'wm',off:1});logM(p,'WE NEED MORE: stopped')}}
 // how many people subscribed. The number comes from YouTube itself, and only when the owner put a key (YT_KEY) on the server. Without a key there is no number
 // the day of the server reset. Change it here and in index.html
-const RSA=+process.env.RESET_AT||Date.UTC(2027,0,8,23);
+const RSA=+process.env.RESET_AT||Date.UTC(2027,0,15,23);
 const YTH=process.env.YT_HANDLE||'@Mrcrow-j8w',yt={n:null,at:0};
 async function ytGet(){if(!process.env.YT_KEY||!all.size||Date.now()-yt.at<240000)return;yt.at=Date.now();try{const q=await fetch((process.env.YT_TEST||'https://www.googleapis.com')+'/youtube/v3/channels?part=statistics&forHandle='+encodeURIComponent(YTH),{headers:{'x-goog-api-key':process.env.YT_KEY},signal:AbortSignal.timeout(8000)}),j=await q.json(),c=j.items?.[0]?.statistics,n=c&&!c.hiddenSubscriberCount?+c.subscriberCount:null;if(!q.ok){console.log('YouTube said no: '+q.status);return}if(n!==yt.n&&(n===null||Number.isFinite(n))){yt.n=n;for(const p of all.values())send(p,ytMsg())}}catch{console.log('YouTube did not answer')}}
 const ytMsg=()=>({t:'yt',n:yt.n,rs:RSA-Date.now()});setInterval(ytGet,5000);
